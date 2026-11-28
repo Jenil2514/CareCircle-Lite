@@ -22,6 +22,7 @@ import {
   validateInviteLink,
 } from "./api/client";
 import { AILogsDrawer } from "./components/AILogsDrawer";
+import { ActivityProgressCard } from "./components/ActivityProgressCard";
 import { AddProfileModal } from "./components/AddProfileModal";
 import { AddTaskModal } from "./components/AddTaskModal";
 import { AskAssistantBox } from "./components/AskAssistantBox";
@@ -67,6 +68,7 @@ export default function App() {
   const [pendingRelationRecipient, setPendingRelationRecipient] =
     useState<CareRecipient | null>(null);
   const [pendingRelationDefault, setPendingRelationDefault] = useState("");
+  const [activityRefresh, setActivityRefresh] = useState(0);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -99,6 +101,7 @@ export default function App() {
       } else {
         setTodayData(null);
       }
+      setActivityRefresh((n) => n + 1);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Could not load care profiles."
@@ -519,8 +522,8 @@ export default function App() {
             )}
           </div>
 
-          {/* RIGHT COLUMN: ASK ABOUT TODAY AI ASSISTANT (available on BOTH Home & Profile pages) */}
-          <aside className="order-first lg:order-none lg:col-span-5 lg:sticky lg:top-24">
+          {/* RIGHT COLUMN: ASK ABOUT TODAY AI ASSISTANT + WEEKLY/MONTHLY ACTIVITY */}
+          <aside className="order-first space-y-5 lg:order-none lg:col-span-5 lg:sticky lg:top-24">
             <AskAssistantBox
               recipientId={selectedRecipientId ?? undefined}
               recipientLabel={
@@ -528,6 +531,10 @@ export default function App() {
                   ? activeRecipient.relationship_label
                   : undefined
               }
+            />
+            <ActivityProgressCard
+              recipientId={selectedRecipientId ?? undefined}
+              refreshTrigger={activityRefresh}
             />
           </aside>
         </div>

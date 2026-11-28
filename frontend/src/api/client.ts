@@ -1,5 +1,7 @@
 import type {
   AIAssistantLog,
+  ActivityPeriod,
+  ActivitySummary,
   CareRecipient,
   CareTask,
   CreateRecipientPayload,
@@ -131,6 +133,21 @@ export async function uncompleteTask(taskId: number): Promise<CareTask> {
     method: "POST",
   });
   return handleResponse<CareTask>(res);
+}
+
+export async function fetchTaskActivity(
+  period: ActivityPeriod,
+  recipientId?: number
+): Promise<ActivitySummary> {
+  const params = new URLSearchParams({
+    period,
+    utc_offset_minutes: String(getLocalUtcOffsetMinutes()),
+  });
+  if (recipientId !== undefined) {
+    params.set("recipient_id", String(recipientId));
+  }
+  const res = await fetch(`/api/tasks/activity?${params.toString()}`);
+  return handleResponse<ActivitySummary>(res);
 }
 
 export async function fetchAssistantLogs(

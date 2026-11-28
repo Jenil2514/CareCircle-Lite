@@ -35,6 +35,26 @@ export interface MemberRelation {
   relation: string;
 }
 
+export type ActivityPeriod = "weekly" | "monthly";
+
+export interface ActivityDay {
+  date: string;
+  label: string;
+  done: number;
+  total: number;
+  status: "complete" | "partial" | "pending" | "empty";
+  is_today: boolean;
+}
+
+export interface ActivitySummary {
+  period: ActivityPeriod;
+  title: string;
+  days: ActivityDay[];
+  total_done: number;
+  total_tasks: number;
+  completed_days: number;
+}
+
 export interface CareTask {
   id: number;
   recipient_id: number;
