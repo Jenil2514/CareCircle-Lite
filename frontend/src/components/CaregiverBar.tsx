@@ -5,6 +5,7 @@ import { AvatarInitials } from "./AvatarInitials";
 interface CaregiverBarProps {
   recipient: CareRecipient | null;
   activeMember: FamilyMember;
+  activeRelation?: string | null;
   onLogout: () => void;
   onOpenLogs: () => void;
   onOpenInvite: () => void;
@@ -13,6 +14,7 @@ interface CaregiverBarProps {
 export function CaregiverBar({
   recipient,
   activeMember,
+  activeRelation,
   onLogout,
   onOpenLogs,
   onOpenInvite,
@@ -48,7 +50,7 @@ export function CaregiverBar({
                 {activeMember.name}
               </p>
               <p className="text-xs font-medium text-slate-500">
-                {activeMember.relation || activeMember.role}
+                {activeRelation || (recipient ? "Caregiver" : "Signed in")}
               </p>
             </div>
           </div>

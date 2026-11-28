@@ -9,6 +9,7 @@ import type {
   InviteResponse,
   InviteValidation,
   MemberLoginPayload,
+  MemberRelation,
   RecipientOverview,
   StreamDoneMeta,
   TaskCompleteResponse,
@@ -69,6 +70,26 @@ export async function loginMember(
     body: JSON.stringify(payload),
   });
   return handleResponse<FamilyMember>(res);
+}
+
+export async function fetchMemberRelations(
+  memberId: number
+): Promise<MemberRelation[]> {
+  const res = await fetch(`/api/members/${memberId}/relations`);
+  return handleResponse<MemberRelation[]>(res);
+}
+
+export async function saveMemberRelation(
+  memberId: number,
+  recipientId: number,
+  relation: string
+): Promise<MemberRelation> {
+  const res = await fetch(`/api/members/${memberId}/relations`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ recipient_id: recipientId, relation }),
+  });
+  return handleResponse<MemberRelation>(res);
 }
 
 export async function fetchTodayTasks(

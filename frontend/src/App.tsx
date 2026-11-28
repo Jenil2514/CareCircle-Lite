@@ -12,10 +12,12 @@ import {
   completeTask,
   createRecipient,
   createTask,
+  fetchMemberRelations,
   fetchMembers,
   fetchRecipientsOverview,
   fetchTodayTasks,
   loginMember,
+  saveMemberRelation,
   uncompleteTask,
   validateInviteLink,
 } from "./api/client";
@@ -27,8 +29,10 @@ import { CareProgressCard } from "./components/CareProgressCard";
 import { CaregiverBar } from "./components/CaregiverBar";
 import { InviteModal } from "./components/InviteModal";
 import { LoginOnboarding } from "./components/LoginOnboarding";
+import { ProfileRelationModal } from "./components/ProfileRelationModal";
 import { TaskCard } from "./components/TaskCard";
 import type {
+  CareRecipient,
   CreateRecipientPayload,
   CreateTaskPayload,
   FamilyMember,
@@ -59,6 +63,10 @@ export default function App() {
   const [isLogsOpen, setIsLogsOpen] = useState(false);
   const [isInviteOpen, setIsInviteOpen] = useState(false);
   const [inviteInfo, setInviteInfo] = useState<InviteValidation | null>(null);
+  const [relationsMap, setRelationsMap] = useState<Record<number, string>>({});
+  const [pendingRelationRecipient, setPendingRelationRecipient] =
+    useState<CareRecipient | null>(null);
+  const [pendingRelationDefault, setPendingRelationDefault] = useState("");
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -104,6 +112,28 @@ export default function App() {
     void loadData();
   }, [loadData]);
 
+  const loadMemberRelations = useCallback(async (memberId: number) => {
+    try {
+      const list = await fetchMemberRelations(memberId);
+      const next: Record<number, string> = {};
+      for (const item of list) {
+        next[item.recipient_id] = item.relation;
+      }
+      setRelationsMap(next);
+      return next;
+    } catch {
+      return {};
+    }
+  }, []);
+
+  useEffect(() => {
+    if (activeMemberId !== null) {
+      void loadMemberRelations(activeMemberId);
+    } else {
+      setRelationsMap({});
+    }
+  }, [activeMemberId, loadMemberRelations]);
+
   useEffect(() => {
     const token = new URLSearchParams(window.location.search).get("invite");
     if (!token) return;
@@ -111,9 +141,6 @@ export default function App() {
       .then((info) => {
         if (info.valid) {
           setInviteInfo(info);
-          if (info.recipient) {
-            setSelectedRecipientId(info.recipient.id);
-          }
         } else {
           showToast("Invite link is invalid or expired.");
         }
@@ -138,26 +165,79 @@ export default function App() {
     setInviteInfo(null);
   };
 
-  const handleLogin = async (name: string, relation: string) => {
-    const member = await loginMember({ name, relation });
+  const openProfileWithRelationCheck = useCallback(
+    (
+      recipient: CareRecipient,
+      currentRelations: Record<number, string>,
+      suggested = ""
+    ) => {
+      if (currentRelations[recipient.id]) {
+        setSelectedRecipientId(recipient.id);
+      } else {
+        setPendingRelationDefault(suggested);
+        setPendingRelationRecipient(recipient);
+      }
+    },
+    []
+  );
+
+  const handleLogin = async (name: string) => {
+    const invitedTarget = inviteInfo?.recipient ?? null;
+    const invitedRelation = inviteInfo?.suggested_relation ?? "";
+    const member = await loginMember({ name });
     localStorage.setItem(STORAGE_MEMBER_KEY, String(member.id));
     setActiveMemberId(member.id);
     clearInviteFromUrl();
-    await loadData();
-    showToast(`Signed in as ${member.name} (${member.relation})`);
+    const [, loadedRelations] = await Promise.all([
+      loadData(),
+      loadMemberRelations(member.id),
+    ]);
+    showToast(`Signed in as ${member.name}`);
+    if (invitedTarget) {
+      openProfileWithRelationCheck(
+        invitedTarget,
+        loadedRelations,
+        invitedRelation
+      );
+    }
   };
 
-  const handleQuickSelect = (member: FamilyMember) => {
+  const handleQuickSelect = async (member: FamilyMember) => {
+    const invitedTarget = inviteInfo?.recipient ?? null;
+    const invitedRelation = inviteInfo?.suggested_relation ?? "";
     localStorage.setItem(STORAGE_MEMBER_KEY, String(member.id));
     setActiveMemberId(member.id);
     clearInviteFromUrl();
+    const loadedRelations = await loadMemberRelations(member.id);
     showToast(`Signed in as ${member.name}`);
+    if (invitedTarget) {
+      openProfileWithRelationCheck(
+        invitedTarget,
+        loadedRelations,
+        invitedRelation
+      );
+    }
+  };
+
+  const handleSaveProfileRelation = async (
+    recipientId: number,
+    relation: string
+  ) => {
+    if (!activeMember) return;
+    await saveMemberRelation(activeMember.id, recipientId, relation);
+    setRelationsMap((prev) => ({ ...prev, [recipientId]: relation }));
+    setPendingRelationRecipient(null);
+    setPendingRelationDefault("");
+    setSelectedRecipientId(recipientId);
+    showToast(`Saved relation: ${relation}`);
   };
 
   const handleLogout = () => {
     localStorage.removeItem(STORAGE_MEMBER_KEY);
     setActiveMemberId(null);
     setSelectedRecipientId(null);
+    setRelationsMap({});
+    setPendingRelationRecipient(null);
   };
 
   const handleMarkDone = async (taskId: number) => {
@@ -212,7 +292,6 @@ export default function App() {
   if (!activeMember) {
     return (
       <LoginOnboarding
-        recipient={overviews[0]?.recipient ?? null}
         existingMembers={members}
         inviteInfo={inviteInfo}
         onLogin={handleLogin}
@@ -229,6 +308,9 @@ export default function App() {
       <CaregiverBar
         recipient={selectedRecipientId ? activeRecipient : null}
         activeMember={activeMember}
+        activeRelation={
+          selectedRecipientId ? relationsMap[selectedRecipientId] ?? null : null
+        }
         onLogout={handleLogout}
         onOpenLogs={() => setIsLogsOpen(true)}
         onOpenInvite={() => setIsInviteOpen(true)}
@@ -291,7 +373,10 @@ export default function App() {
                         lastCompletedTask={item.last_completed_task}
                         nextPendingTask={item.next_pending_task}
                         onSelect={() =>
-                          setSelectedRecipientId(item.recipient.id)
+                          openProfileWithRelationCheck(
+                            item.recipient,
+                            relationsMap
+                          )
                         }
                       />
                     ))}
@@ -479,6 +564,16 @@ export default function App() {
         activeMember={activeMember}
         selectedRecipient={selectedRecipientId ? activeRecipient : null}
         onClose={() => setIsInviteOpen(false)}
+      />
+
+      <ProfileRelationModal
+        recipient={pendingRelationRecipient}
+        defaultRelation={pendingRelationDefault}
+        onClose={() => {
+          setPendingRelationRecipient(null);
+          setPendingRelationDefault("");
+        }}
+        onSave={handleSaveProfileRelation}
       />
     </div>
   );

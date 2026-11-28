@@ -26,6 +26,12 @@ export interface FamilyMember {
 
 export interface MemberLoginPayload {
   name: string;
+  relation?: string | null;
+}
+
+export interface MemberRelation {
+  member_id: number;
+  recipient_id: number;
   relation: string;
 }
 

@@ -153,9 +153,6 @@ export function TaskCard({
               )}
               <span>
                 Done by {task.completed_by?.name ?? "Family"}
-                {task.completed_by?.relation
-                  ? ` (${task.completed_by.relation})`
-                  : ""}
                 {task.completed_at
                   ? ` at ${formatTime(task.completed_at)}`
                   : ""}

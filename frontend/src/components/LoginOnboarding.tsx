@@ -1,53 +1,33 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { ArrowRight, HeartHandshake, Sparkles, UserPlus } from "lucide-react";
-import type { CareRecipient, FamilyMember, InviteValidation } from "../types/care";
+import type { FamilyMember, InviteValidation } from "../types/care";
 import { AvatarInitials } from "./AvatarInitials";
 
 interface LoginOnboardingProps {
-  recipient: CareRecipient | null;
   existingMembers: FamilyMember[];
   inviteInfo?: InviteValidation | null;
-  onLogin: (name: string, relation: string) => Promise<void>;
+  onLogin: (name: string) => Promise<void>;
   onQuickSelect: (member: FamilyMember) => void;
 }
 
-const RELATION_PRESETS = [
-  "Daughter",
-  "Son",
-  "Spouse",
-  "Daughter-in-law",
-  "Visiting Nurse",
-  "Caregiver",
-];
-
 export function LoginOnboarding({
-  recipient,
   existingMembers,
   inviteInfo,
   onLogin,
   onQuickSelect,
 }: LoginOnboardingProps) {
   const [name, setName] = useState("");
-  const [relation, setRelation] = useState(inviteInfo?.suggested_relation ?? "");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (inviteInfo?.suggested_relation) {
-      setRelation(inviteInfo.suggested_relation);
-    }
-  }, [inviteInfo]);
-
-  const targetRecipient = inviteInfo?.recipient ?? recipient;
-
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || !relation.trim()) return;
+    if (!name.trim()) return;
 
     setSubmitting(true);
     setError(null);
     try {
-      await onLogin(name.trim(), relation.trim());
+      await onLogin(name.trim());
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not sign in.");
     } finally {
@@ -66,9 +46,7 @@ export function LoginOnboarding({
             CareCircle Lite
           </h1>
           <p className="mt-1.5 text-base font-medium text-slate-600">
-            {targetRecipient
-              ? `Shared care plan for ${targetRecipient.relationship_label} (${targetRecipient.name})`
-              : "Shared family care coordination"}
+            Shared family care coordination
           </p>
         </div>
 
@@ -82,7 +60,7 @@ export function LoginOnboarding({
                   : "You've been invited to join CareCircle!"}
               </p>
               <p className="mt-0.5 text-teal-800">
-                Enter your name and relation below to get started.
+                Enter your name below to get started.
               </p>
             </div>
           </div>
@@ -109,37 +87,6 @@ export function LoginOnboarding({
               />
             </div>
 
-            <div>
-              <label className="block text-sm font-bold text-slate-700">
-                Relation to {recipient?.relationship_label ?? "Parent"}
-              </label>
-              <input
-                type="text"
-                required
-                value={relation}
-                onChange={(e) => setRelation(e.target.value)}
-                placeholder="e.g. Daughter, Son, Visiting Nurse"
-                className="mt-1.5 min-h-[48px] w-full rounded-xl border border-slate-300 px-4 text-base text-slate-900 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-500/20"
-              />
-
-              <div className="mt-2.5 flex flex-wrap gap-1.5">
-                {RELATION_PRESETS.map((preset) => (
-                  <button
-                    key={preset}
-                    type="button"
-                    onClick={() => setRelation(preset)}
-                    className={`rounded-full border px-3 py-1 text-xs font-semibold transition ${
-                      relation === preset
-                        ? "border-teal-700 bg-teal-700 text-white"
-                        : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
-                    }`}
-                  >
-                    {preset}
-                  </button>
-                ))}
-              </div>
-            </div>
-
             {error && (
               <p className="rounded-xl bg-rose-50 p-3 text-sm font-medium text-rose-700">
                 {error}
@@ -148,7 +95,7 @@ export function LoginOnboarding({
 
             <button
               type="submit"
-              disabled={submitting || !name.trim() || !relation.trim()}
+              disabled={submitting || !name.trim()}
               className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-teal-700 text-base font-bold text-white shadow-sm transition hover:bg-teal-800 disabled:opacity-50 active:scale-[0.98]"
             >
               <span>{submitting ? "Signing in..." : "Enter Care Circle"}</span>
@@ -176,14 +123,9 @@ export function LoginOnboarding({
                       color={member.avatar_color}
                       size="md"
                     />
-                    <div>
-                      <p className="text-base font-bold text-slate-900">
-                        {member.name}
-                      </p>
-                      <p className="text-xs font-semibold text-slate-500">
-                        {member.relation || member.role}
-                      </p>
-                    </div>
+                    <p className="text-base font-bold text-slate-900">
+                      {member.name}
+                    </p>
                   </div>
                   <ArrowRight className="h-4 w-4 text-slate-400" />
                 </button>
