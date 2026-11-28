@@ -1,0 +1,86 @@
+from datetime import datetime
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+TaskCategory = Literal[
+    "medicine", "appointment", "check_in", "meal", "vitals", "other"
+]
+TaskStatus = Literal["pending", "completed"]
+
+
+class CareRecipientOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    relationship_label: str
+    notes: str | None = None
+    created_at: datetime
+
+
+class FamilyMemberOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    role: str
+    avatar_color: str
+
+
+class CareTaskCreate(BaseModel):
+    recipient_id: int = 1
+    title: str = Field(..., min_length=1, max_length=200)
+    category: TaskCategory = "medicine"
+    due_time: datetime
+    notes: str | None = Field(default=None, max_length=1000)
+
+
+class CareTaskUpdate(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    category: TaskCategory | None = None
+    due_time: datetime | None = None
+    notes: str | None = Field(default=None, max_length=1000)
+
+
+class CareTaskCompleteRequest(BaseModel):
+    completed_by_id: int
+
+
+class CareTaskOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    recipient_id: int
+    title: str
+    category: str
+    due_time: datetime
+    status: str
+    completed_by_id: int | None = None
+    completed_by: FamilyMemberOut | None = None
+    completed_at: datetime | None = None
+    notes: str | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class TaskCompleteResponse(BaseModel):
+    task: CareTaskOut
+    already_completed: bool = False
+    message: str
+
+
+class TodayCounts(BaseModel):
+    overdue: int
+    due: int
+    done: int
+    total: int
+
+
+class TodayTasksResponse(BaseModel):
+    recipient: CareRecipientOut | None = None
+    overdue: list[CareTaskOut]
+    due: list[CareTaskOut]
+    done: list[CareTaskOut]
+    counts: TodayCounts
+    generated_at: datetime
