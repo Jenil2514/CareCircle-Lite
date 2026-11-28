@@ -1,7 +1,6 @@
 import {
   Activity,
   Check,
-  CheckCircle2,
   ClipboardList,
   Clock,
   PhoneCall,
@@ -11,6 +10,7 @@ import {
   Utensils,
 } from "lucide-react";
 import type { CareTask, TaskCategory } from "../types/care";
+import { AvatarInitials } from "./AvatarInitials";
 
 interface TaskCardProps {
   task: CareTask;
@@ -144,9 +144,18 @@ export function TaskCard({
 
           {variant === "done" && (
             <div className="flex flex-wrap items-center gap-2 pt-0.5 text-sm font-semibold text-emerald-800">
-              <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+              {task.completed_by && (
+                <AvatarInitials
+                  name={task.completed_by.name}
+                  color={task.completed_by.avatar_color}
+                  size="xs"
+                />
+              )}
               <span>
                 Done by {task.completed_by?.name ?? "Family"}
+                {task.completed_by?.relation
+                  ? ` (${task.completed_by.relation})`
+                  : ""}
                 {task.completed_at
                   ? ` at ${formatTime(task.completed_at)}`
                   : ""}

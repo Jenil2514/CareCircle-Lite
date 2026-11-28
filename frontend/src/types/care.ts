@@ -20,7 +20,13 @@ export interface FamilyMember {
   id: number;
   name: string;
   role: string;
+  relation: string;
   avatar_color: string;
+}
+
+export interface MemberLoginPayload {
+  name: string;
+  relation: string;
 }
 
 export interface CareTask {
