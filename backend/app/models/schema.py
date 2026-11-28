@@ -49,6 +49,11 @@ class FamilyMember(Base):
         "CareTask", back_populates="completed_by"
     )
 
+    @property
+    def relation(self) -> str:
+        """Alias exposing the member's relation to the care recipient."""
+        return self.role
+
 
 class CareTask(Base):
     """A scheduled care task (medicine, appointment, check-in call, meal, etc.)."""
