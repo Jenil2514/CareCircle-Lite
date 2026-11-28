@@ -532,10 +532,13 @@ export default function App() {
                   : undefined
               }
             />
-            <ActivityProgressCard
-              recipientId={selectedRecipientId ?? undefined}
-              refreshTrigger={activityRefresh}
-            />
+            {selectedRecipientId !== null && (
+              <ActivityProgressCard
+                recipientId={selectedRecipientId}
+                recipientLabel={activeRecipient?.relationship_label}
+                refreshTrigger={activityRefresh}
+              />
+            )}
           </aside>
         </div>
       </main>

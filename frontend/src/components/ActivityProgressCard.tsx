@@ -4,12 +4,14 @@ import { fetchTaskActivity } from "../api/client";
 import type { ActivityPeriod, ActivitySummary } from "../types/care";
 
 interface ActivityProgressCardProps {
-  recipientId?: number;
+  recipientId: number;
+  recipientLabel?: string;
   refreshTrigger: number;
 }
 
 export function ActivityProgressCard({
   recipientId,
+  recipientLabel,
   refreshTrigger,
 }: ActivityProgressCardProps) {
   const [period, setPeriod] = useState<ActivityPeriod>("weekly");
@@ -42,7 +44,9 @@ export function ActivityProgressCard({
             {period === "weekly" ? "Weekly activity" : "Monthly activity"}
           </h2>
           {data && (
-            <p className="text-xs font-medium text-slate-500">{data.title}</p>
+            <p className="text-xs font-medium text-slate-500">
+              {recipientLabel ? `${recipientLabel} · ${data.title}` : data.title}
+            </p>
           )}
         </div>
 
