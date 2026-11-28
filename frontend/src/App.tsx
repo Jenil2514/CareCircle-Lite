@@ -10,6 +10,7 @@ import {
   UserPlus,
 } from "lucide-react";
 import {
+  acceptInviteLink,
   completeTask,
   createRecipient,
   createTask,
@@ -45,6 +46,7 @@ import type {
 } from "./types/care";
 
 const STORAGE_MEMBER_KEY = "carecircle_active_member_id";
+const STORAGE_CIRCLE_KEY = "carecircle_active_circle_id";
 
 export default function App() {
   const [overviews, setOverviews] = useState<RecipientOverview[]>([]);
@@ -55,6 +57,10 @@ export default function App() {
   const [members, setMembers] = useState<FamilyMember[]>([]);
   const [activeMemberId, setActiveMemberId] = useState<number | null>(() => {
     const saved = localStorage.getItem(STORAGE_MEMBER_KEY);
+    return saved ? Number(saved) : null;
+  });
+  const [activeCircleId, setActiveCircleId] = useState<number | null>(() => {
+    const saved = localStorage.getItem(STORAGE_CIRCLE_KEY);
     return saved ? Number(saved) : null;
   });
   const [busyTask, setBusyTask] = useState<{
@@ -83,41 +89,68 @@ export default function App() {
     }, 3500);
   }, []);
 
-  const loadData = useCallback(async () => {
-    try {
-      setError(null);
-      setIsRefreshing(true);
-      const [overviewList, memberList] = await Promise.all([
-        fetchRecipientsOverview(),
-        fetchMembers(),
-      ]);
-      setOverviews(overviewList);
-      setMembers(memberList);
+  const loadData = useCallback(
+    async (overrideCircleId?: number | null) => {
+      try {
+        setError(null);
+        setIsRefreshing(true);
+        const memberList = await fetchMembers();
+        setMembers(memberList);
 
-      setActiveMemberId((prev) => {
-        if (prev && memberList.some((m) => m.id === prev)) {
-          return prev;
+        const matchedMember =
+          memberList.find((m) => m.id === activeMemberId) ?? null;
+
+        if (!matchedMember && activeMemberId !== null) {
+          localStorage.removeItem(STORAGE_MEMBER_KEY);
+          localStorage.removeItem(STORAGE_CIRCLE_KEY);
+          setActiveMemberId(null);
+          setActiveCircleId(null);
         }
-        localStorage.removeItem(STORAGE_MEMBER_KEY);
-        return null;
-      });
 
-      if (selectedRecipientId !== null) {
-        const today = await fetchTodayTasks(selectedRecipientId);
-        setTodayData(today);
-      } else {
-        setTodayData(null);
+        let resolvedCircleId =
+          overrideCircleId !== undefined ? overrideCircleId : activeCircleId;
+
+        if (matchedMember) {
+          const memberCircles = matchedMember.circles ?? [];
+          if (
+            resolvedCircleId === null ||
+            (memberCircles.length > 0 &&
+              !memberCircles.some((c) => c.id === resolvedCircleId))
+          ) {
+            resolvedCircleId =
+              matchedMember.circle_id ?? memberCircles[0]?.id ?? null;
+            if (resolvedCircleId !== null) {
+              localStorage.setItem(STORAGE_CIRCLE_KEY, String(resolvedCircleId));
+            }
+            setActiveCircleId(resolvedCircleId);
+          }
+        }
+
+        if (matchedMember && resolvedCircleId !== null) {
+          const overviewList = await fetchRecipientsOverview(resolvedCircleId);
+          setOverviews(overviewList);
+        } else {
+          setOverviews([]);
+        }
+
+        if (selectedRecipientId !== null) {
+          const today = await fetchTodayTasks(selectedRecipientId);
+          setTodayData(today);
+        } else {
+          setTodayData(null);
+        }
+        setActivityRefresh((n) => n + 1);
+      } catch (err) {
+        setError(
+          err instanceof Error ? err.message : "Could not load care profiles."
+        );
+      } finally {
+        setIsRefreshing(false);
+        setLoading(false);
       }
-      setActivityRefresh((n) => n + 1);
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Could not load care profiles."
-      );
-    } finally {
-      setIsRefreshing(false);
-      setLoading(false);
-    }
-  }, [selectedRecipientId]);
+    },
+    [selectedRecipientId, activeMemberId, activeCircleId]
+  );
 
   useEffect(() => {
     void loadData();
@@ -167,14 +200,14 @@ export default function App() {
   const selectedOverview =
     overviews.find((o) => o.recipient.id === selectedRecipientId) ?? null;
 
-  const clearInviteFromUrl = () => {
+  const clearInviteFromUrl = useCallback(() => {
     const url = new URL(window.location.href);
     if (url.searchParams.has("invite")) {
       url.searchParams.delete("invite");
       window.history.replaceState({}, "", url.pathname + url.search);
     }
     setInviteInfo(null);
-  };
+  }, []);
 
   const openProfileWithRelationCheck = useCallback(
     (
@@ -192,18 +225,71 @@ export default function App() {
     []
   );
 
+  useEffect(() => {
+    if (!inviteInfo?.valid || !activeMember) return;
+    const invitedTarget = inviteInfo.recipient ?? null;
+    const invitedRelation = inviteInfo.suggested_relation ?? "";
+    const token = inviteInfo.token;
+    clearInviteFromUrl();
+    acceptInviteLink(token, activeMember.id)
+      .then(async (accepted) => {
+        localStorage.setItem(STORAGE_CIRCLE_KEY, String(accepted.circle.id));
+        setActiveCircleId(accepted.circle.id);
+        setSelectedRecipientId(null);
+        const [, loadedRelations] = await Promise.all([
+          loadData(accepted.circle.id),
+          loadMemberRelations(activeMember.id),
+        ]);
+        showToast(`Joined ${accepted.circle.name}!`);
+        if (invitedTarget) {
+          openProfileWithRelationCheck(
+            invitedTarget,
+            loadedRelations,
+            invitedRelation
+          );
+        }
+      })
+      .catch(() => {
+        showToast("Could not accept invite link.");
+      });
+  }, [
+    inviteInfo,
+    activeMember,
+    clearInviteFromUrl,
+    loadData,
+    loadMemberRelations,
+    openProfileWithRelationCheck,
+    showToast,
+  ]);
+
   const handleLogin = async (name: string) => {
     const invitedTarget = inviteInfo?.recipient ?? null;
     const invitedRelation = inviteInfo?.suggested_relation ?? "";
-    const member = await loginMember({ name });
+    const inviteToken = inviteInfo?.valid ? inviteInfo.token : null;
+    const member = await loginMember({ name, invite_token: inviteToken });
+    const nextCircleId = member.circle_id ?? member.circles?.[0]?.id ?? null;
+
     localStorage.setItem(STORAGE_MEMBER_KEY, String(member.id));
+    if (nextCircleId !== null) {
+      localStorage.setItem(STORAGE_CIRCLE_KEY, String(nextCircleId));
+    }
     setActiveMemberId(member.id);
+    setActiveCircleId(nextCircleId);
+    setSelectedRecipientId(null);
     clearInviteFromUrl();
+
     const [, loadedRelations] = await Promise.all([
-      loadData(),
+      loadData(nextCircleId),
       loadMemberRelations(member.id),
     ]);
-    showToast(`Signed in as ${member.name}`);
+    showToast(
+      inviteToken && member.circles?.length
+        ? `Joined ${
+            member.circles.find((c) => c.id === nextCircleId)?.name ??
+            "CareCircle"
+          } as ${member.name}`
+        : `Signed in as ${member.name}`
+    );
     if (invitedTarget) {
       openProfileWithRelationCheck(
         invitedTarget,
@@ -216,10 +302,31 @@ export default function App() {
   const handleQuickSelect = async (member: FamilyMember) => {
     const invitedTarget = inviteInfo?.recipient ?? null;
     const invitedRelation = inviteInfo?.suggested_relation ?? "";
+    const inviteToken = inviteInfo?.valid ? inviteInfo.token : null;
+
+    let nextCircleId = member.circle_id ?? member.circles?.[0]?.id ?? null;
+    if (inviteToken) {
+      try {
+        const accepted = await acceptInviteLink(inviteToken, member.id);
+        nextCircleId = accepted.circle.id;
+      } catch {
+        // Fallback to member's default circle
+      }
+    }
+
     localStorage.setItem(STORAGE_MEMBER_KEY, String(member.id));
+    if (nextCircleId !== null) {
+      localStorage.setItem(STORAGE_CIRCLE_KEY, String(nextCircleId));
+    }
     setActiveMemberId(member.id);
+    setActiveCircleId(nextCircleId);
+    setSelectedRecipientId(null);
     clearInviteFromUrl();
-    const loadedRelations = await loadMemberRelations(member.id);
+
+    const [, loadedRelations] = await Promise.all([
+      loadData(nextCircleId),
+      loadMemberRelations(member.id),
+    ]);
     showToast(`Signed in as ${member.name}`);
     if (invitedTarget) {
       openProfileWithRelationCheck(
@@ -228,6 +335,13 @@ export default function App() {
         invitedRelation
       );
     }
+  };
+
+  const handleSelectCircle = async (circleId: number) => {
+    localStorage.setItem(STORAGE_CIRCLE_KEY, String(circleId));
+    setActiveCircleId(circleId);
+    setSelectedRecipientId(null);
+    await loadData(circleId);
   };
 
   const handleSaveProfileRelation = async (
@@ -245,7 +359,9 @@ export default function App() {
 
   const handleLogout = () => {
     localStorage.removeItem(STORAGE_MEMBER_KEY);
+    localStorage.removeItem(STORAGE_CIRCLE_KEY);
     setActiveMemberId(null);
+    setActiveCircleId(null);
     setSelectedRecipientId(null);
     setRelationsMap({});
     setPendingRelationRecipient(null);
@@ -300,9 +416,12 @@ export default function App() {
   };
 
   const handleCreateProfile = async (payload: CreateRecipientPayload) => {
-    const created = await createRecipient(payload);
+    const created = await createRecipient({
+      ...payload,
+      circle_id: activeCircleId,
+    });
     showToast(`Added ${created.relationship_label} (${created.name})`);
-    await loadData();
+    await loadData(activeCircleId);
   };
 
   if (loading) {
@@ -324,6 +443,12 @@ export default function App() {
     );
   }
 
+  const memberCircles = activeMember.circles ?? [];
+  const activeCircle =
+    memberCircles.find((c) => c.id === activeCircleId) ??
+    memberCircles[0] ??
+    null;
+
   const activeRecipient =
     todayData?.recipient ?? selectedOverview?.recipient ?? null;
 
@@ -332,6 +457,9 @@ export default function App() {
       <CaregiverBar
         recipient={selectedRecipientId ? activeRecipient : null}
         activeMember={activeMember}
+        activeCircle={activeCircle}
+        circles={memberCircles}
+        onSelectCircle={handleSelectCircle}
         activeRelation={
           selectedRecipientId ? relationsMap[selectedRecipientId] ?? null : null
         }
@@ -383,8 +511,21 @@ export default function App() {
                 </div>
 
                 {overviews.length === 0 ? (
-                  <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-slate-500">
-                    No care profiles yet. Click "Add Profile" to get started.
+                  <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center">
+                    <p className="text-base font-bold text-slate-800">
+                      Your care circle has no profiles yet
+                    </p>
+                    <p className="mt-1 text-sm text-slate-500">
+                      Add a parent or loved one to start tracking tasks, or open an invite link from a family member to join their circle.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setIsAddProfileOpen(true)}
+                      className="mt-4 inline-flex min-h-[46px] items-center gap-2 rounded-xl bg-teal-700 px-5 text-sm font-bold text-white shadow-sm hover:bg-teal-800"
+                    >
+                      <UserPlus className="h-4 w-4" />
+                      <span>Add First Profile</span>
+                    </button>
                   </div>
                 ) : (
                   <div className="space-y-4">
@@ -565,6 +706,7 @@ export default function App() {
           {/* RIGHT COLUMN: ASK ABOUT TODAY AI ASSISTANT + WEEKLY/MONTHLY ACTIVITY */}
           <aside className="order-first space-y-5 lg:order-none lg:col-span-5 lg:sticky lg:top-24">
             <AskAssistantBox
+              circleId={activeCircle?.id ?? activeCircleId}
               recipientId={selectedRecipientId ?? undefined}
               recipientLabel={
                 selectedRecipientId && activeRecipient
@@ -600,6 +742,7 @@ export default function App() {
 
       <AILogsDrawer
         isOpen={isLogsOpen}
+        circleId={activeCircle?.id ?? activeCircleId}
         recipientId={selectedRecipientId ?? undefined}
         recipientLabel={
           selectedRecipientId && activeRecipient
@@ -612,6 +755,7 @@ export default function App() {
       <InviteModal
         isOpen={isInviteOpen}
         activeMember={activeMember}
+        circleId={activeCircle?.id ?? activeCircleId}
         selectedRecipient={selectedRecipientId ? activeRecipient : null}
         onClose={() => setIsInviteOpen(false)}
       />

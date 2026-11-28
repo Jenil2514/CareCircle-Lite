@@ -109,14 +109,15 @@ function FormattedAssistantAnswer({
 }
 
 interface AskAssistantBoxProps {
+  circleId?: number | null;
   recipientId?: number;
   recipientLabel?: string;
 }
 
 const HOME_PROMPTS = [
-  "How is Mum doing today?",
-  "Did Grandpa take his medicine?",
   "What's still pending today?",
+  "Give me a summary of today",
+  "Any overdue tasks right now?",
 ];
 
 const PROFILE_PROMPTS = [
@@ -126,6 +127,7 @@ const PROFILE_PROMPTS = [
 ];
 
 export function AskAssistantBox({
+  circleId,
   recipientId,
   recipientLabel,
 }: AskAssistantBoxProps) {
@@ -149,6 +151,7 @@ export function AskAssistantBox({
       await streamAskToday(
         trimmed,
         recipientId,
+        circleId,
         (token) => {
           setAnswer((prev) => prev + token);
         },

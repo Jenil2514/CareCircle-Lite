@@ -6,6 +6,7 @@ import type { CareRecipient, FamilyMember, InviteResponse } from "../types/care"
 interface InviteModalProps {
   isOpen: boolean;
   activeMember: FamilyMember;
+  circleId: number | null;
   selectedRecipient: CareRecipient | null;
   onClose: () => void;
 }
@@ -22,6 +23,7 @@ const SUGGESTED_RELATIONS = [
 export function InviteModal({
   isOpen,
   activeMember,
+  circleId,
   selectedRecipient,
   onClose,
 }: InviteModalProps) {
@@ -37,6 +39,7 @@ export function InviteModal({
     setCopied(false);
     try {
       const result = await createInviteLink({
+        circle_id: circleId,
         created_by_id: activeMember.id,
         recipient_id: selectedRecipient?.id ?? null,
         suggested_relation: relationValue || null,

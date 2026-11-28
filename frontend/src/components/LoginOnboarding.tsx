@@ -56,11 +56,15 @@ export function LoginOnboarding({
             <div className="text-sm leading-snug">
               <p className="font-bold">
                 {inviteInfo.created_by_name
-                  ? `${inviteInfo.created_by_name} invited you to join CareCircle!`
-                  : "You've been invited to join CareCircle!"}
+                  ? `${inviteInfo.created_by_name} invited you to join ${
+                      inviteInfo.circle_name ?? "CareCircle"
+                    }!`
+                  : `You've been invited to join ${
+                      inviteInfo.circle_name ?? "CareCircle"
+                    }!`}
               </p>
               <p className="mt-0.5 text-teal-800">
-                Enter your name below to get started.
+                Enter your name below to join this family circle.
               </p>
             </div>
           </div>

@@ -5,6 +5,7 @@ import type { AIAssistantLog } from "../types/care";
 
 interface AILogsDrawerProps {
   isOpen: boolean;
+  circleId?: number | null;
   recipientId?: number;
   recipientLabel?: string;
   onClose: () => void;
@@ -12,6 +13,7 @@ interface AILogsDrawerProps {
 
 export function AILogsDrawer({
   isOpen,
+  circleId,
   recipientId,
   recipientLabel,
   onClose,
@@ -22,11 +24,11 @@ export function AILogsDrawer({
   useEffect(() => {
     if (!isOpen) return;
     setLoading(true);
-    fetchAssistantLogs(20, recipientId)
+    fetchAssistantLogs(20, recipientId, circleId)
       .then(setLogs)
       .catch(() => setLogs([]))
       .finally(() => setLoading(false));
-  }, [isOpen, recipientId]);
+  }, [isOpen, recipientId, circleId]);
 
   if (!isOpen) return null;
 

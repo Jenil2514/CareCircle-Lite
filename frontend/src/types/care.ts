@@ -8,8 +8,15 @@ export type TaskCategory =
 
 export type TaskStatus = "pending" | "completed";
 
+export interface CareCircle {
+  id: number;
+  name: string;
+  created_at: string;
+}
+
 export interface CareRecipient {
   id: number;
+  circle_id?: number | null;
   name: string;
   relationship_label: string;
   notes: string | null;
@@ -22,11 +29,14 @@ export interface FamilyMember {
   role: string;
   relation: string;
   avatar_color: string;
+  circle_id?: number | null;
+  circles?: CareCircle[];
 }
 
 export interface MemberLoginPayload {
   name: string;
   relation?: string | null;
+  invite_token?: string | null;
 }
 
 export interface MemberRelation {
@@ -96,6 +106,7 @@ export interface RecipientOverview {
 }
 
 export interface CreateRecipientPayload {
+  circle_id?: number | null;
   name: string;
   relationship_label: string;
   notes?: string | null;
@@ -128,6 +139,7 @@ export interface AIAssistantLog {
 }
 
 export interface InviteCreatePayload {
+  circle_id?: number | null;
   created_by_id?: number | null;
   recipient_id?: number | null;
   suggested_relation?: string | null;
@@ -136,6 +148,8 @@ export interface InviteCreatePayload {
 export interface InviteResponse {
   token: string;
   invite_path: string;
+  circle_id?: number | null;
+  circle_name?: string | null;
   created_by_name: string | null;
   recipient_id: number | null;
   recipient_name: string | null;
@@ -146,10 +160,17 @@ export interface InviteResponse {
 export interface InviteValidation {
   valid: boolean;
   token: string;
+  circle_id?: number | null;
+  circle_name?: string | null;
   created_by_name: string | null;
   recipient: CareRecipient | null;
   suggested_relation: string | null;
   expires_at: string | null;
+}
+
+export interface InviteAcceptResponse {
+  circle: CareCircle;
+  recipient_id: number | null;
 }
 
 export interface StreamDoneMeta {

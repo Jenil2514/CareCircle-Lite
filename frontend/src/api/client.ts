@@ -7,6 +7,7 @@ import type {
   CreateRecipientPayload,
   CreateTaskPayload,
   FamilyMember,
+  InviteAcceptResponse,
   InviteCreatePayload,
   InviteResponse,
   InviteValidation,
@@ -39,10 +40,15 @@ export async function fetchRecipients(): Promise<CareRecipient[]> {
   return handleResponse<CareRecipient[]>(res);
 }
 
-export async function fetchRecipientsOverview(): Promise<RecipientOverview[]> {
+export async function fetchRecipientsOverview(
+  circleId?: number | null
+): Promise<RecipientOverview[]> {
   const params = new URLSearchParams({
     utc_offset_minutes: String(getLocalUtcOffsetMinutes()),
   });
+  if (circleId !== undefined && circleId !== null) {
+    params.set("circle_id", String(circleId));
+  }
   const res = await fetch(`/api/recipients/overview?${params.toString()}`);
   return handleResponse<RecipientOverview[]>(res);
 }
@@ -159,11 +165,15 @@ export async function fetchTaskActivity(
 
 export async function fetchAssistantLogs(
   limit = 20,
-  recipientId?: number
+  recipientId?: number,
+  circleId?: number | null
 ): Promise<AIAssistantLog[]> {
   const params = new URLSearchParams({ limit: String(limit) });
   if (recipientId !== undefined) {
     params.set("recipient_id", String(recipientId));
+  }
+  if (circleId !== undefined && circleId !== null) {
+    params.set("circle_id", String(circleId));
   }
   const res = await fetch(`/api/assistant/logs?${params.toString()}`);
   return handleResponse<AIAssistantLog[]>(res);
@@ -187,9 +197,22 @@ export async function validateInviteLink(
   return handleResponse<InviteValidation>(res);
 }
 
+export async function acceptInviteLink(
+  token: string,
+  memberId: number
+): Promise<InviteAcceptResponse> {
+  const res = await fetch(`/api/invites/${encodeURIComponent(token)}/accept`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ member_id: memberId }),
+  });
+  return handleResponse<InviteAcceptResponse>(res);
+}
+
 export async function streamAskToday(
   question: string,
   recipientId: number | undefined,
+  circleId: number | null | undefined,
   onToken: (token: string) => void,
   onDone: (meta: StreamDoneMeta) => void
 ): Promise<void> {
@@ -198,6 +221,7 @@ export async function streamAskToday(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       question,
+      circle_id: circleId ?? null,
       recipient_id: recipientId ?? null,
       utc_offset_minutes: getLocalUtcOffsetMinutes(),
     }),

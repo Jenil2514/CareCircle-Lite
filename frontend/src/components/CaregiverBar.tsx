@@ -1,10 +1,13 @@
 import { HeartHandshake, History, Link2, LogOut } from "lucide-react";
-import type { CareRecipient, FamilyMember } from "../types/care";
+import type { CareCircle, CareRecipient, FamilyMember } from "../types/care";
 import { AvatarInitials } from "./AvatarInitials";
 
 interface CaregiverBarProps {
   recipient: CareRecipient | null;
   activeMember: FamilyMember;
+  activeCircle: CareCircle | null;
+  circles: CareCircle[];
+  onSelectCircle: (circleId: number) => void;
   activeRelation?: string | null;
   onLogout: () => void;
   onOpenLogs: () => void;
@@ -14,6 +17,9 @@ interface CaregiverBarProps {
 export function CaregiverBar({
   recipient,
   activeMember,
+  activeCircle,
+  circles,
+  onSelectCircle,
   activeRelation,
   onLogout,
   onOpenLogs,
@@ -33,12 +39,26 @@ export function CaregiverBar({
             <p className="text-sm font-medium text-slate-600">
               {recipient
                 ? `${recipient.relationship_label} · ${recipient.name}`
-                : "Select a family profile"}
+                : activeCircle?.name ?? "Select a family profile"}
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          {circles.length > 1 && (
+            <select
+              aria-label="Switch Care Circle"
+              value={activeCircle?.id ?? ""}
+              onChange={(e) => onSelectCircle(Number(e.target.value))}
+              className="min-h-[42px] rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 focus:border-teal-600 focus:outline-none"
+            >
+              {circles.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          )}
           <div className="flex items-center gap-2.5 rounded-full border border-slate-200 bg-slate-50 py-1 pl-1.5 pr-3">
             <AvatarInitials
               name={activeMember.name}
