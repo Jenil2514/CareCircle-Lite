@@ -10,12 +10,47 @@ def utc_now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+class CareCircle(Base):
+    """A family care circle isolating one family's care recipients and members."""
+
+    __tablename__ = "care_circles"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+
+
+class CareCircleMembership(Base):
+    """Associates a family member with a care circle."""
+
+    __tablename__ = "care_circle_memberships"
+    __table_args__ = (
+        UniqueConstraint("circle_id", "member_id", name="uq_circle_member"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    circle_id: Mapped[int] = mapped_column(
+        ForeignKey("care_circles.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    member_id: Mapped[int] = mapped_column(
+        ForeignKey("family_members.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+
+
 class CareRecipient(Base):
     """The aging parent or loved one receiving care."""
 
     __tablename__ = "care_recipients"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    circle_id: Mapped[int | None] = mapped_column(
+        ForeignKey("care_circles.id", ondelete="CASCADE"), nullable=True, index=True
+    )
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     relationship_label: Mapped[str] = mapped_column(
         String(60), nullable=False, default="Mum"
@@ -102,6 +137,11 @@ class AIAssistantLog(Base):
     __tablename__ = "ai_assistant_logs"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    circle_id: Mapped[int | None] = mapped_column(
+        ForeignKey("care_circles.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     recipient_id: Mapped[int | None] = mapped_column(
         ForeignKey("care_recipients.id", ondelete="SET NULL"),
         nullable=True,
@@ -130,6 +170,9 @@ class InviteLink(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     token: Mapped[str] = mapped_column(
         String(64), unique=True, nullable=False, index=True
+    )
+    circle_id: Mapped[int | None] = mapped_column(
+        ForeignKey("care_circles.id", ondelete="CASCADE"), nullable=True, index=True
     )
     created_by_id: Mapped[int | None] = mapped_column(
         ForeignKey("family_members.id", ondelete="SET NULL"), nullable=True

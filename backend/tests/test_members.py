@@ -60,3 +60,61 @@ async def test_member_profile_relation_upsert_per_recipient(
     assert list_res.status_code == 200
     assert len(list_res.json()) == 1
     assert list_res.json()[0]["relation"] == "Granddaughter"
+
+
+@pytest.mark.asyncio
+async def test_new_member_gets_blank_circle_unless_joining_via_invite(
+    client: AsyncClient, db_session
+) -> None:
+    """New members without an invite get a blank circle; invited members join the inviter's circle."""
+    from sqlalchemy import select
+    from app.models.schema import CareCircle, CareCircleMembership, CareRecipient, FamilyMember
+
+    # Put seeded recipient in Ravi's circle
+    sharma_circle = CareCircle(name="Sharma Family Circle")
+    db_session.add(sharma_circle)
+    await db_session.flush()
+
+    ravi = (
+        await db_session.execute(select(FamilyMember).where(FamilyMember.name == "Ravi"))
+    ).scalar_one()
+    recipient = (await db_session.execute(select(CareRecipient))).scalar_one()
+    recipient.circle_id = sharma_circle.id
+    db_session.add(CareCircleMembership(circle_id=sharma_circle.id, member_id=ravi.id))
+    await db_session.commit()
+
+    # 1) Brand-new user "Jenil" logs in WITHOUT invite -> gets blank circle with 0 profiles
+    jenil_res = await client.post("/api/members/login", json={"name": "Jenil"})
+    assert jenil_res.status_code == 200
+    jenil_circle_id = jenil_res.json()["circle_id"]
+    assert jenil_circle_id is not None
+    assert jenil_circle_id != sharma_circle.id
+
+    jenil_profiles = await client.get(
+        f"/api/recipients/overview?circle_id={jenil_circle_id}"
+    )
+    assert jenil_profiles.status_code == 200
+    assert jenil_profiles.json() == []
+
+    # 2) Ravi generates an invite link for Sharma Family Circle
+    invite_res = await client.post(
+        "/api/invites",
+        json={"created_by_id": ravi.id, "circle_id": sharma_circle.id},
+    )
+    assert invite_res.status_code == 201
+    token = invite_res.json()["token"]
+
+    # 3) Brand-new user "Meera" logs in WITH invite_token -> joins Sharma Family Circle
+    meera_res = await client.post(
+        "/api/members/login",
+        json={"name": "Meera", "invite_token": token},
+    )
+    assert meera_res.status_code == 200
+    assert meera_res.json()["circle_id"] == sharma_circle.id
+
+    meera_profiles = await client.get(
+        f"/api/recipients/overview?circle_id={sharma_circle.id}"
+    )
+    assert meera_profiles.status_code == 200
+    assert len(meera_profiles.json()) == 1
+    assert meera_profiles.json()[0]["recipient"]["name"] == "Eleanor Sharma"

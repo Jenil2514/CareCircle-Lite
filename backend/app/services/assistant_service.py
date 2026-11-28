@@ -404,6 +404,7 @@ async def _stream_local_synthesizer(
 async def stream_assistant_response(
     db: AsyncSession,
     question: str,
+    circle_id: int | None = None,
     recipient_id: int | None = None,
     utc_offset_minutes: int = 0,
 ) -> AsyncGenerator[str, None]:
@@ -419,9 +420,11 @@ async def stream_assistant_response(
             recipient_id=recipient_id,
             utc_offset_minutes=utc_offset_minutes,
         )
+        if circle_id is None and summary.recipient is not None:
+            circle_id = summary.recipient.circle_id
         summaries.append(summary)
         profile_logs = await list_assistant_logs(
-            db=db, limit=5, recipient_id=recipient_id
+            db=db, limit=5, recipient_id=recipient_id, circle_id=circle_id
         )
         context_sent = build_today_context(
             summary,
@@ -429,11 +432,10 @@ async def stream_assistant_response(
             profile_logs=profile_logs,
         )
     else:
-        recipients = list(
-            (await db.execute(select(CareRecipient).order_by(CareRecipient.id)))
-            .scalars()
-            .all()
-        )
+        r_stmt = select(CareRecipient).order_by(CareRecipient.id)
+        if circle_id is not None:
+            r_stmt = r_stmt.where(CareRecipient.circle_id == circle_id)
+        recipients = list((await db.execute(r_stmt)).scalars().all())
         for r in recipients:
             summaries.append(
                 await task_service.get_today_summary(
@@ -507,6 +509,7 @@ async def stream_assistant_response(
     latency_ms = max(1, int((time.perf_counter() - start) * 1000))
 
     log_entry = AIAssistantLog(
+        circle_id=circle_id,
         recipient_id=recipient_id,
         scope=scope,
         question=question.strip(),
@@ -532,10 +535,15 @@ async def stream_assistant_response(
 
 
 async def list_assistant_logs(
-    db: AsyncSession, limit: int = 25, recipient_id: int | None = None
+    db: AsyncSession,
+    limit: int = 25,
+    recipient_id: int | None = None,
+    circle_id: int | None = None,
 ) -> list[AIAssistantLog]:
     """Return recent AI assistant interaction logs ordered newest first."""
     stmt = select(AIAssistantLog)
+    if circle_id is not None:
+        stmt = stmt.where(AIAssistantLog.circle_id == circle_id)
     if recipient_id is not None:
         stmt = stmt.where(AIAssistantLog.recipient_id == recipient_id)
     stmt = stmt.order_by(

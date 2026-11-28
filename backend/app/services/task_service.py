@@ -134,13 +134,13 @@ async def get_today_summary(
 async def get_recipients_overview(
     db: AsyncSession,
     utc_offset_minutes: int = 0,
+    circle_id: int | None = None,
 ) -> list[RecipientOverviewOut]:
-    """Return all care recipients with today's adherence metrics and latest task status."""
-    recipients = list(
-        (await db.execute(select(CareRecipient).order_by(CareRecipient.id)))
-        .scalars()
-        .all()
-    )
+    """Return care recipients (scoped to circle_id if given) with today's adherence metrics."""
+    r_stmt = select(CareRecipient).order_by(CareRecipient.id)
+    if circle_id is not None:
+        r_stmt = r_stmt.where(CareRecipient.circle_id == circle_id)
+    recipients = list((await db.execute(r_stmt)).scalars().all())
     all_tasks = list(
         (
             await db.execute(

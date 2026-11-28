@@ -9,10 +9,19 @@ TaskCategory = Literal[
 TaskStatus = Literal["pending", "completed"]
 
 
+class CareCircleOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    created_at: datetime
+
+
 class CareRecipientOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
+    circle_id: int | None = None
     name: str
     relationship_label: str
     notes: str | None = None
@@ -20,6 +29,7 @@ class CareRecipientOut(BaseModel):
 
 
 class CareRecipientCreate(BaseModel):
+    circle_id: int | None = None
     name: str = Field(..., min_length=1, max_length=120)
     relationship_label: str = Field(..., min_length=1, max_length=60)
     notes: str | None = Field(default=None, max_length=1000)
@@ -33,11 +43,14 @@ class FamilyMemberOut(BaseModel):
     role: str
     relation: str
     avatar_color: str
+    circle_id: int | None = None
+    circles: list[CareCircleOut] = Field(default_factory=list)
 
 
 class MemberLoginRequest(BaseModel):
     name: str = Field(..., min_length=1, max_length=100)
     relation: str | None = Field(default=None, max_length=80)
+    invite_token: str | None = Field(default=None, max_length=120)
 
 
 class MemberRelationUpsert(BaseModel):
@@ -121,6 +134,7 @@ class RecipientOverviewOut(BaseModel):
 
 
 class InviteCreateRequest(BaseModel):
+    circle_id: int | None = None
     created_by_id: int | None = None
     recipient_id: int | None = None
     suggested_relation: str | None = Field(default=None, max_length=80)
@@ -129,6 +143,8 @@ class InviteCreateRequest(BaseModel):
 class InviteOut(BaseModel):
     token: str
     invite_path: str
+    circle_id: int | None = None
+    circle_name: str | None = None
     created_by_name: str | None = None
     recipient_id: int | None = None
     recipient_name: str | None = None
@@ -139,10 +155,21 @@ class InviteOut(BaseModel):
 class InviteValidateOut(BaseModel):
     valid: bool
     token: str
+    circle_id: int | None = None
+    circle_name: str | None = None
     created_by_name: str | None = None
     recipient: CareRecipientOut | None = None
     suggested_relation: str | None = None
     expires_at: datetime | None = None
+
+
+class InviteAcceptRequest(BaseModel):
+    member_id: int
+
+
+class InviteAcceptOut(BaseModel):
+    circle: CareCircleOut
+    recipient_id: int | None = None
 
 
 class ActivityDayOut(BaseModel):

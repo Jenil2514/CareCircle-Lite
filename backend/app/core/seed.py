@@ -1,9 +1,17 @@
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.schema import CareRecipient, CareTask, FamilyMember
+from app.models.schema import (
+    AIAssistantLog,
+    CareCircle,
+    CareCircleMembership,
+    CareRecipient,
+    CareTask,
+    FamilyMember,
+    InviteLink,
+)
 
 
 def _clamp_earlier_today(now: datetime, desired_delta: timedelta) -> datetime:
@@ -23,19 +31,56 @@ def _clamp_later_today(now: datetime, desired_delta: timedelta) -> datetime:
 
 
 async def seed_initial_data(db: AsyncSession) -> None:
-    """Populate initial care circle data if the database is empty."""
-    existing_count = (
+    """Populate initial care circle data if empty, or backfill circle_id on upgrades."""
+    existing_recipients = (
         await db.execute(select(func.count()).select_from(CareRecipient))
     ).scalar_one()
-    if existing_count > 0:
+    existing_circles = (
+        await db.execute(select(func.count()).select_from(CareCircle))
+    ).scalar_one()
+
+    if existing_recipients > 0:
+        if existing_circles == 0:
+            default_circle = CareCircle(name="Sharma Family Circle")
+            db.add(default_circle)
+            await db.flush()
+
+            await db.execute(
+                update(CareRecipient)
+                .where(CareRecipient.circle_id.is_(None))
+                .values(circle_id=default_circle.id)
+            )
+            await db.execute(
+                update(InviteLink)
+                .where(InviteLink.circle_id.is_(None))
+                .values(circle_id=default_circle.id)
+            )
+            await db.execute(
+                update(AIAssistantLog)
+                .where(AIAssistantLog.circle_id.is_(None))
+                .values(circle_id=default_circle.id)
+            )
+
+            members = list((await db.execute(select(FamilyMember))).scalars().all())
+            for m in members:
+                db.add(
+                    CareCircleMembership(circle_id=default_circle.id, member_id=m.id)
+                )
+            await db.commit()
         return
 
+    sharma_circle = CareCircle(name="Sharma Family Circle")
+    db.add(sharma_circle)
+    await db.flush()
+
     mum = CareRecipient(
+        circle_id=sharma_circle.id,
         name="Eleanor Sharma",
         relationship_label="Mum",
         notes="Type 2 diabetes & mild hypertension. Prefers evening walks around 5:30 PM.",
     )
     grandpa = CareRecipient(
+        circle_id=sharma_circle.id,
         name="Arthur Sharma",
         relationship_label="Grandpa",
         notes="Post-knee replacement recovery. Low-dose aspirin after breakfast.",
@@ -59,6 +104,14 @@ async def seed_initial_data(db: AsyncSession) -> None:
     )
     db.add_all([ravi, priya, sarah])
     await db.flush()
+
+    db.add_all(
+        [
+            CareCircleMembership(circle_id=sharma_circle.id, member_id=ravi.id),
+            CareCircleMembership(circle_id=sharma_circle.id, member_id=priya.id),
+            CareCircleMembership(circle_id=sharma_circle.id, member_id=sarah.id),
+        ]
+    )
 
     now = datetime.now(timezone.utc)
 

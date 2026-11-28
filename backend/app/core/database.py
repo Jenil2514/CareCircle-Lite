@@ -153,6 +153,18 @@ async def init_db() -> None:
                 "ALTER TABLE ai_assistant_logs "
                 "ADD COLUMN IF NOT EXISTS scope VARCHAR(20) NOT NULL DEFAULT 'home'"
             )
+            await conn.exec_driver_sql(
+                "ALTER TABLE care_recipients "
+                "ADD COLUMN IF NOT EXISTS circle_id INTEGER REFERENCES care_circles(id) ON DELETE CASCADE"
+            )
+            await conn.exec_driver_sql(
+                "ALTER TABLE invite_links "
+                "ADD COLUMN IF NOT EXISTS circle_id INTEGER REFERENCES care_circles(id) ON DELETE CASCADE"
+            )
+            await conn.exec_driver_sql(
+                "ALTER TABLE ai_assistant_logs "
+                "ADD COLUMN IF NOT EXISTS circle_id INTEGER REFERENCES care_circles(id) ON DELETE SET NULL"
+            )
 
 
 async def ensure_db_initialized() -> None:
