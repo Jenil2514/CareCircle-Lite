@@ -19,6 +19,12 @@ class CareRecipientOut(BaseModel):
     created_at: datetime
 
 
+class CareRecipientCreate(BaseModel):
+    name: str = Field(..., min_length=1, max_length=120)
+    relationship_label: str = Field(..., min_length=1, max_length=60)
+    notes: str | None = Field(default=None, max_length=1000)
+
+
 class FamilyMemberOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -89,4 +95,13 @@ class TodayTasksResponse(BaseModel):
     due: list[CareTaskOut]
     done: list[CareTaskOut]
     counts: TodayCounts
+    adherence_percent: int = 100
     generated_at: datetime
+
+
+class RecipientOverviewOut(BaseModel):
+    recipient: CareRecipientOut
+    counts: TodayCounts
+    adherence_percent: int
+    last_completed_task: CareTaskOut | None = None
+    next_pending_task: CareTaskOut | None = None

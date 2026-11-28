@@ -1,10 +1,17 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.models.schema import CareRecipient, FamilyMember
-from app.schemas.care import CareRecipientOut, FamilyMemberOut, MemberLoginRequest
+from app.schemas.care import (
+    CareRecipientCreate,
+    CareRecipientOut,
+    FamilyMemberOut,
+    MemberLoginRequest,
+    RecipientOverviewOut,
+)
+from app.services import task_service
 
 router = APIRouter(prefix="/api", tags=["care-circle"])
 
@@ -25,6 +32,38 @@ async def list_recipients(db: AsyncSession = Depends(get_db)) -> list[CareRecipi
     """List care recipients (aging parents)."""
     result = await db.execute(select(CareRecipient).order_by(CareRecipient.id))
     return list(result.scalars().all())
+
+
+@router.get("/recipients/overview", response_model=list[RecipientOverviewOut])
+async def list_recipients_overview(
+    utc_offset_minutes: int = Query(default=0),
+    db: AsyncSession = Depends(get_db),
+) -> list[RecipientOverviewOut]:
+    """List all care recipients with today's adherence percentage and task counts."""
+    return await task_service.get_recipients_overview(
+        db=db, utc_offset_minutes=utc_offset_minutes
+    )
+
+
+@router.post(
+    "/recipients",
+    response_model=CareRecipientOut,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_recipient(
+    payload: CareRecipientCreate,
+    db: AsyncSession = Depends(get_db),
+) -> CareRecipientOut:
+    """Create a new care recipient profile."""
+    recipient = CareRecipient(
+        name=payload.name.strip(),
+        relationship_label=payload.relationship_label.strip(),
+        notes=payload.notes.strip() if payload.notes else None,
+    )
+    db.add(recipient)
+    await db.commit()
+    await db.refresh(recipient)
+    return recipient
 
 
 @router.get("/members", response_model=list[FamilyMemberOut])

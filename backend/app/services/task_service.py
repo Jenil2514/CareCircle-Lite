@@ -9,6 +9,7 @@ from app.models.schema import CareRecipient, CareTask, FamilyMember
 from app.schemas.care import (
     CareTaskCreate,
     CareTaskUpdate,
+    RecipientOverviewOut,
     TaskCompleteResponse,
     TodayCounts,
     TodayTasksResponse,
@@ -107,6 +108,9 @@ async def get_today_summary(
         all_tasks, now_utc=now_utc, utc_offset_minutes=utc_offset_minutes
     )
 
+    total = len(overdue) + len(due) + len(done)
+    adherence_percent = 100 if total == 0 else round((len(done) / total) * 100)
+
     return TodayTasksResponse(
         recipient=recipient,
         overdue=overdue,
@@ -116,10 +120,65 @@ async def get_today_summary(
             overdue=len(overdue),
             due=len(due),
             done=len(done),
-            total=len(overdue) + len(due) + len(done),
+            total=total,
         ),
+        adherence_percent=adherence_percent,
         generated_at=now_utc,
     )
+
+
+async def get_recipients_overview(
+    db: AsyncSession,
+    utc_offset_minutes: int = 0,
+) -> list[RecipientOverviewOut]:
+    """Return all care recipients with today's adherence metrics and latest task status."""
+    recipients = list(
+        (await db.execute(select(CareRecipient).order_by(CareRecipient.id)))
+        .scalars()
+        .all()
+    )
+    all_tasks = list(
+        (
+            await db.execute(
+                select(CareTask).options(selectinload(CareTask.completed_by))
+            )
+        )
+        .scalars()
+        .all()
+    )
+    now_utc = datetime.now(timezone.utc)
+
+    tasks_by_recipient: dict[int, list[CareTask]] = {}
+    for task in all_tasks:
+        tasks_by_recipient.setdefault(task.recipient_id, []).append(task)
+
+    overviews: list[RecipientOverviewOut] = []
+    for recipient in recipients:
+        r_tasks = tasks_by_recipient.get(recipient.id, [])
+        overdue, due, done = group_today_tasks(
+            r_tasks, now_utc=now_utc, utc_offset_minutes=utc_offset_minutes
+        )
+        total = len(overdue) + len(due) + len(done)
+        adherence_percent = 100 if total == 0 else round((len(done) / total) * 100)
+        last_completed = done[0] if done else None
+        next_pending = overdue[0] if overdue else (due[0] if due else None)
+
+        overviews.append(
+            RecipientOverviewOut(
+                recipient=recipient,
+                counts=TodayCounts(
+                    overdue=len(overdue),
+                    due=len(due),
+                    done=len(done),
+                    total=total,
+                ),
+                adherence_percent=adherence_percent,
+                last_completed_task=last_completed,
+                next_pending_task=next_pending,
+            )
+        )
+
+    return overviews
 
 
 async def list_tasks(

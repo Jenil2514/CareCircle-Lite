@@ -30,12 +30,17 @@ async def seed_initial_data(db: AsyncSession) -> None:
     if existing_count > 0:
         return
 
-    recipient = CareRecipient(
+    mum = CareRecipient(
         name="Eleanor Sharma",
         relationship_label="Mum",
         notes="Type 2 diabetes & mild hypertension. Prefers evening walks around 5:30 PM.",
     )
-    db.add(recipient)
+    grandpa = CareRecipient(
+        name="Arthur Sharma",
+        relationship_label="Grandpa",
+        notes="Post-knee replacement recovery. Low-dose aspirin after breakfast.",
+    )
+    db.add_all([mum, grandpa])
 
     ravi = FamilyMember(
         name="Ravi",
@@ -58,8 +63,9 @@ async def seed_initial_data(db: AsyncSession) -> None:
     now = datetime.now(timezone.utc)
 
     tasks = [
+        # Mum's tasks
         CareTask(
-            recipient_id=recipient.id,
+            recipient_id=mum.id,
             title="9:00 AM Blood Pressure Tablet (Amlodipine 5mg)",
             category="medicine",
             due_time=_clamp_earlier_today(now, timedelta(hours=3)),
@@ -69,7 +75,7 @@ async def seed_initial_data(db: AsyncSession) -> None:
             notes="Taken with breakfast and a full glass of water.",
         ),
         CareTask(
-            recipient_id=recipient.id,
+            recipient_id=mum.id,
             title="Lunch & Hydration Check",
             category="meal",
             due_time=_clamp_earlier_today(now, timedelta(hours=1, minutes=30)),
@@ -79,7 +85,7 @@ async def seed_initial_data(db: AsyncSession) -> None:
             notes="Had dal, rice, and 2 glasses of water.",
         ),
         CareTask(
-            recipient_id=recipient.id,
+            recipient_id=mum.id,
             title="Confirm Dr. Kapoor Cardiology Follow-up",
             category="appointment",
             due_time=now - timedelta(minutes=45),
@@ -87,7 +93,7 @@ async def seed_initial_data(db: AsyncSession) -> None:
             notes="Call clinic reception (+91 98200-11223) to confirm Thursday 11 AM slot.",
         ),
         CareTask(
-            recipient_id=recipient.id,
+            recipient_id=mum.id,
             title="Afternoon Blood Sugar Check (Glucometer)",
             category="vitals",
             due_time=_clamp_later_today(now, timedelta(hours=1)),
@@ -95,7 +101,7 @@ async def seed_initial_data(db: AsyncSession) -> None:
             notes="Log reading in notes after checking.",
         ),
         CareTask(
-            recipient_id=recipient.id,
+            recipient_id=mum.id,
             title="Evening Check-in Call",
             category="check_in",
             due_time=_clamp_later_today(now, timedelta(hours=2, minutes=30)),
@@ -103,12 +109,41 @@ async def seed_initial_data(db: AsyncSession) -> None:
             notes="Ask if knee pain is better today.",
         ),
         CareTask(
-            recipient_id=recipient.id,
+            recipient_id=mum.id,
             title="8:00 PM Evening BP & Metformin Tablet",
             category="medicine",
             due_time=_clamp_later_today(now, timedelta(hours=4)),
             status="pending",
             notes="Give after dinner.",
+        ),
+        # Grandpa's tasks
+        CareTask(
+            recipient_id=grandpa.id,
+            title="Aspirin 75mg (Morning Dose)",
+            category="medicine",
+            due_time=_clamp_earlier_today(now, timedelta(hours=4)),
+            status="completed",
+            completed_by_id=priya.id,
+            completed_at=_clamp_earlier_today(now, timedelta(hours=3, minutes=45)),
+            notes="Given with warm milk.",
+        ),
+        CareTask(
+            recipient_id=grandpa.id,
+            title="15-Min Knee Mobility Exercises",
+            category="vitals",
+            due_time=_clamp_earlier_today(now, timedelta(hours=2)),
+            status="completed",
+            completed_by_id=sarah.id,
+            completed_at=_clamp_earlier_today(now, timedelta(hours=1, minutes=40)),
+            notes="Completed full range-of-motion set without pain.",
+        ),
+        CareTask(
+            recipient_id=grandpa.id,
+            title="Evening Vitamin D & Calcium",
+            category="medicine",
+            due_time=_clamp_later_today(now, timedelta(hours=2)),
+            status="pending",
+            notes="Give after light evening snack.",
         ),
     ]
     db.add_all(tasks)

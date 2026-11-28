@@ -73,3 +73,51 @@ async def test_assistant_sse_streaming_and_interaction_logging(
     assert "8 pm BP tablet" in log["context_sent"]
     assert log["answer"] == streamed_answer
     assert log["latency_ms"] == events[-1]["latency_ms"]
+
+
+@pytest.mark.asyncio
+async def test_home_screen_assistant_queries_specific_profile_without_selection(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    """Asking from the home screen (no recipient_id) scopes accurately to the mentioned profile."""
+    grandpa = CareRecipient(
+        name="Arthur Sharma",
+        relationship_label="Grandpa",
+        notes="Low-dose aspirin after breakfast.",
+    )
+    db_session.add(grandpa)
+    await db_session.flush()
+
+    ravi = (
+        await db_session.execute(select(FamilyMember).where(FamilyMember.name == "Ravi"))
+    ).scalar_one()
+
+    now = datetime.now(timezone.utc)
+    db_session.add(
+        CareTask(
+            recipient_id=grandpa.id,
+            title="Aspirin 75mg",
+            category="medicine",
+            due_time=now - timedelta(minutes=20),
+            status="completed",
+            completed_by_id=ravi.id,
+            completed_at=now - timedelta(minutes=10),
+        )
+    )
+    await db_session.commit()
+
+    events: list[dict] = []
+    async with client.stream(
+        "POST",
+        "/api/assistant/ask",
+        json={"question": "Did Grandpa take his medicine today?"},
+    ) as response:
+        assert response.status_code == 200
+        async for line in response.aiter_lines():
+            if line.startswith("data: "):
+                events.append(json.loads(line[6:]))
+
+    answer = "".join(e["token"] for e in events if not e["done"]).strip()
+    assert "Aspirin 75mg" in answer
+    assert "Ravi" in answer
+

@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.models.schema import AIAssistantLog
+from app.models.schema import AIAssistantLog, CareRecipient
 from app.schemas.care import TodayTasksResponse
 from app.services import task_service
 
@@ -262,13 +262,56 @@ async def _stream_openai_compat_tokens(
                     yield token
 
 
+def _find_mentioned_summary(
+    question: str, summaries: list[TodayTasksResponse]
+) -> TodayTasksResponse | None:
+    """Return the single care recipient summary mentioned by name or relation in the question."""
+    q = question.lower()
+    matches: list[TodayTasksResponse] = []
+    for s in summaries:
+        if not s.recipient:
+            continue
+        rel = s.recipient.relationship_label.lower()
+        name_parts = [p.lower() for p in s.recipient.name.split() if len(p) >= 3]
+        tokens = [rel, s.recipient.name.lower(), *name_parts]
+        if any(re.search(rf"\b{re.escape(tok)}\b", q) for tok in tokens if tok):
+            matches.append(s)
+    return matches[0] if len(matches) == 1 else None
+
+
+def synthesize_multi_recipient_answer(
+    question: str,
+    summaries: list[TodayTasksResponse],
+    utc_offset_minutes: int = 0,
+) -> str:
+    """Answer a question across all care recipient profiles or focus on a mentioned person."""
+    if not summaries:
+        return "No care recipient profiles are set up yet."
+
+    if len(summaries) == 1:
+        return synthesize_local_answer(question, summaries[0], utc_offset_minutes)
+
+    mentioned = _find_mentioned_summary(question, summaries)
+    if mentioned is not None:
+        return synthesize_local_answer(question, mentioned, utc_offset_minutes)
+
+    per_person_answers: list[str] = []
+    for s in summaries:
+        label = s.recipient.relationship_label if s.recipient else "Care Recipient"
+        ans = synthesize_local_answer(question, s, utc_offset_minutes)
+        per_person_answers.append(f"{label}: {ans}")
+    return " | ".join(per_person_answers)
+
+
 async def _stream_local_synthesizer(
     question: str,
-    summary: TodayTasksResponse,
+    summaries: list[TodayTasksResponse],
     utc_offset_minutes: int,
 ) -> AsyncGenerator[str, None]:
     """Stream a locally synthesized answer word-by-word so SSE streaming always works."""
-    full_answer = synthesize_local_answer(question, summary, utc_offset_minutes)
+    full_answer = synthesize_multi_recipient_answer(
+        question, summaries, utc_offset_minutes
+    )
     # Split preserving trailing spaces so chunks reconstruct exact string
     chunks = re.findall(r"\S+\s*", full_answer)
     for chunk in chunks:
@@ -284,12 +327,35 @@ async def stream_assistant_response(
 ) -> AsyncGenerator[str, None]:
     """Yield SSE-formatted chunks answering the question and log the interaction."""
     start = time.perf_counter()
-    summary = await task_service.get_today_summary(
-        db=db,
-        recipient_id=recipient_id,
-        utc_offset_minutes=utc_offset_minutes,
+
+    summaries: list[TodayTasksResponse] = []
+    if recipient_id is not None:
+        summaries.append(
+            await task_service.get_today_summary(
+                db=db,
+                recipient_id=recipient_id,
+                utc_offset_minutes=utc_offset_minutes,
+            )
+        )
+    else:
+        recipients = list(
+            (await db.execute(select(CareRecipient).order_by(CareRecipient.id)))
+            .scalars()
+            .all()
+        )
+        for r in recipients:
+            summaries.append(
+                await task_service.get_today_summary(
+                    db=db,
+                    recipient_id=r.id,
+                    utc_offset_minutes=utc_offset_minutes,
+                )
+            )
+
+    context_sent = "\n\n---\n\n".join(
+        build_today_context(s, utc_offset_minutes=utc_offset_minutes)
+        for s in summaries
     )
-    context_sent = build_today_context(summary, utc_offset_minutes=utc_offset_minutes)
 
     model_used = "context-synthesizer"
     collected_tokens: list[str] = []
@@ -339,7 +405,7 @@ async def stream_assistant_response(
                 model_used = "context-synthesizer-fallback"
 
         async for tok in _stream_local_synthesizer(
-            question, summary, utc_offset_minutes
+            question, summaries, utc_offset_minutes
         ):
             yield tok
 
