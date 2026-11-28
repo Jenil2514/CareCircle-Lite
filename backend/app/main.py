@@ -5,16 +5,17 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api import assistant, invites, members, tasks
 from app.core.config import settings
-from app.core.database import AsyncSessionLocal, init_db
-from app.core.seed import seed_initial_data
+from app.core.database import ensure_db_initialized, get_db_status
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    """Initialize database schema and seed initial data on startup."""
-    await init_db()
-    async with AsyncSessionLocal() as session:
-        await seed_initial_data(session)
+    """Attempt schema initialization and seed on startup without crashing serverless boot."""
+    try:
+        await ensure_db_initialized()
+    except Exception:
+        # Error is logged and exposed cleanly via /health; requests will retry ensure_db_initialized()
+        pass
     yield
 
 
@@ -39,6 +40,24 @@ app.include_router(invites.router)
 
 
 @app.get("/health", tags=["health"])
-async def health_check() -> dict[str, str]:
-    """Simple liveness endpoint."""
-    return {"status": "ok"}
+async def health_check() -> dict[str, str | None]:
+    """Liveness and database connectivity status endpoint."""
+    status = get_db_status()
+    return {
+        "status": "ok" if status["initialized"] == "true" else "degraded",
+        **status,
+    }
+
+
+@app.get("/api/health", tags=["health"])
+async def api_health_check() -> dict[str, str | None]:
+    """Health check reachable under /api/health behind the Vercel service rewrite."""
+    try:
+        await ensure_db_initialized()
+    except Exception:
+        pass
+    status = get_db_status()
+    return {
+        "status": "ok" if status["initialized"] == "true" else "degraded",
+        **status,
+    }
