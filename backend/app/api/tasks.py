@@ -1,8 +1,11 @@
+from typing import Literal
+
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.schemas.care import (
+    ActivitySummaryOut,
     CareTaskCompleteRequest,
     CareTaskCreate,
     CareTaskOut,
@@ -27,6 +30,22 @@ async def get_today_tasks(
     """Return today's tasks grouped into overdue, due, and done."""
     return await task_service.get_today_summary(
         db=db,
+        recipient_id=recipient_id,
+        utc_offset_minutes=utc_offset_minutes,
+    )
+
+
+@router.get("/activity", response_model=ActivitySummaryOut)
+async def get_task_activity(
+    period: Literal["weekly", "monthly"] = Query(default="weekly"),
+    recipient_id: int | None = Query(default=None),
+    utc_offset_minutes: int = Query(default=0),
+    db: AsyncSession = Depends(get_db),
+) -> ActivitySummaryOut:
+    """Return weekly or monthly daily completion activity summary."""
+    return await task_service.get_activity_summary(
+        db=db,
+        period=period,
         recipient_id=recipient_id,
         utc_offset_minutes=utc_offset_minutes,
     )

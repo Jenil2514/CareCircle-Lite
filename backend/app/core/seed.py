@@ -146,5 +146,33 @@ async def seed_initial_data(db: AsyncSession) -> None:
             notes="Give after light evening snack.",
         ),
     ]
+
+    # Seed completed tasks across the past 6 days so weekly/monthly activity shows real history
+    for days_ago in range(1, 7):
+        day_anchor = now - timedelta(days=days_ago)
+        caregiver = [ravi, priya, sarah][days_ago % 3]
+        tasks.extend(
+            [
+                CareTask(
+                    recipient_id=mum.id,
+                    title="Morning BP Tablet (Amlodipine 5mg)",
+                    category="medicine",
+                    due_time=day_anchor.replace(hour=4, minute=0, second=0, microsecond=0),
+                    status="completed",
+                    completed_by_id=caregiver.id,
+                    completed_at=day_anchor.replace(hour=4, minute=10, second=0, microsecond=0),
+                ),
+                CareTask(
+                    recipient_id=grandpa.id,
+                    title="Aspirin 75mg (Morning Dose)",
+                    category="medicine",
+                    due_time=day_anchor.replace(hour=4, minute=30, second=0, microsecond=0),
+                    status="completed",
+                    completed_by_id=priya.id,
+                    completed_at=day_anchor.replace(hour=4, minute=40, second=0, microsecond=0),
+                ),
+            ]
+        )
+
     db.add_all(tasks)
     await db.commit()

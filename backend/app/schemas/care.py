@@ -143,3 +143,21 @@ class InviteValidateOut(BaseModel):
     recipient: CareRecipientOut | None = None
     suggested_relation: str | None = None
     expires_at: datetime | None = None
+
+
+class ActivityDayOut(BaseModel):
+    date: str
+    label: str
+    done: int
+    total: int
+    status: Literal["complete", "partial", "pending", "empty"]
+    is_today: bool = False
+
+
+class ActivitySummaryOut(BaseModel):
+    period: Literal["weekly", "monthly"]
+    title: str
+    days: list[ActivityDayOut]
+    total_done: int
+    total_tasks: int
+    completed_days: int

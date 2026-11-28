@@ -211,3 +211,52 @@ async def test_update_uncomplete_and_delete_task(
 
     delete_res = await client.delete(f"/api/tasks/{task_id}")
     assert delete_res.status_code == 204
+
+
+@pytest.mark.asyncio
+async def test_weekly_and_monthly_activity_endpoint(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    """Activity endpoint aggregates completed and pending tasks by day for weekly/monthly views."""
+    recipient = (await db_session.execute(select(CareRecipient))).scalar_one()
+    ravi = (
+        await db_session.execute(select(FamilyMember).where(FamilyMember.name == "Ravi"))
+    ).scalar_one()
+
+    now = datetime.now(timezone.utc)
+    yesterday_done = CareTask(
+        recipient_id=recipient.id,
+        title="Yesterday BP Tablet",
+        category="medicine",
+        due_time=now - timedelta(days=1),
+        status="completed",
+        completed_by_id=ravi.id,
+        completed_at=now - timedelta(days=1),
+    )
+    today_pending = CareTask(
+        recipient_id=recipient.id,
+        title="Today Check-in",
+        category="check_in",
+        due_time=now + timedelta(minutes=30),
+        status="pending",
+    )
+    db_session.add_all([yesterday_done, today_pending])
+    await db_session.commit()
+
+    weekly_res = await client.get("/api/tasks/activity?period=weekly")
+    assert weekly_res.status_code == 200
+    weekly = weekly_res.json()
+    assert weekly["period"] == "weekly"
+    assert len(weekly["days"]) == 7
+    assert weekly["days"][-1]["is_today"] is True
+    assert weekly["days"][-1]["status"] == "pending"
+    assert weekly["days"][-2]["status"] == "complete"
+    assert weekly["completed_days"] >= 1
+
+    monthly_res = await client.get("/api/tasks/activity?period=monthly")
+    assert monthly_res.status_code == 200
+    monthly = monthly_res.json()
+    assert monthly["period"] == "monthly"
+    assert len(monthly["days"]) >= 28
+    assert monthly["total_tasks"] == 2
+    assert monthly["total_done"] == 1

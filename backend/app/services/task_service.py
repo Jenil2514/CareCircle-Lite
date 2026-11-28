@@ -1,4 +1,6 @@
-from datetime import datetime, timedelta, timezone
+import calendar
+from datetime import date, datetime, timedelta, timezone
+from typing import Literal
 
 from fastapi import HTTPException, status
 from sqlalchemy import select
@@ -7,6 +9,8 @@ from sqlalchemy.orm import selectinload
 
 from app.models.schema import CareRecipient, CareTask, FamilyMember
 from app.schemas.care import (
+    ActivityDayOut,
+    ActivitySummaryOut,
     CareTaskCreate,
     CareTaskUpdate,
     RecipientOverviewOut,
@@ -352,3 +356,87 @@ async def delete_task(db: AsyncSession, task_id: int) -> None:
         )
     await db.delete(task)
     await db.commit()
+
+
+async def get_activity_summary(
+    db: AsyncSession,
+    period: Literal["weekly", "monthly"] = "weekly",
+    recipient_id: int | None = None,
+    utc_offset_minutes: int = 0,
+) -> ActivitySummaryOut:
+    """Return daily task completion progress for the past 7 days or current month."""
+    offset = timedelta(minutes=utc_offset_minutes)
+    now_utc = datetime.now(timezone.utc)
+    local_today = (now_utc + offset).date()
+
+    if period == "weekly":
+        target_dates = [
+            local_today - timedelta(days=offset_days)
+            for offset_days in range(6, -1, -1)
+        ]
+        title = "This week"
+    else:
+        days_in_month = calendar.monthrange(local_today.year, local_today.month)[1]
+        first_day = local_today.replace(day=1)
+        target_dates = [
+            first_day + timedelta(days=i) for i in range(days_in_month)
+        ]
+        title = local_today.strftime("%B %Y")
+
+    stmt = select(CareTask)
+    if recipient_id is not None:
+        stmt = stmt.where(CareTask.recipient_id == recipient_id)
+    tasks = list((await db.execute(stmt)).scalars().all())
+
+    counts_by_date: dict[date, list[int]] = {}
+    for t in tasks:
+        local_day = (ensure_utc(t.due_time) + offset).date()
+        bucket = counts_by_date.setdefault(local_day, [0, 0])
+        bucket[1] += 1
+        if t.status == "completed":
+            bucket[0] += 1
+
+    days_out: list[ActivityDayOut] = []
+    total_done = 0
+    total_tasks = 0
+    completed_days = 0
+
+    for d in target_dates:
+        done_count, total_count = counts_by_date.get(d, [0, 0])
+        total_done += done_count
+        total_tasks += total_count
+
+        if total_count == 0:
+            day_status: Literal["complete", "partial", "pending", "empty"] = "empty"
+        elif done_count == total_count:
+            day_status = "complete"
+            completed_days += 1
+        elif done_count > 0:
+            day_status = "partial"
+        else:
+            day_status = "pending"
+
+        if period == "weekly":
+            label = "Today" if d == local_today else d.strftime("%a")
+        else:
+            label = str(d.day)
+
+        days_out.append(
+            ActivityDayOut(
+                date=d.isoformat(),
+                label=label,
+                done=done_count,
+                total=total_count,
+                status=day_status,
+                is_today=d == local_today,
+            )
+        )
+
+    return ActivitySummaryOut(
+        period=period,
+        title=title,
+        days=days_out,
+        total_done=total_done,
+        total_tasks=total_tasks,
+        completed_days=completed_days,
+    )
