@@ -16,6 +16,8 @@ class AIAssistantLogOut(BaseModel):
     model_config = ConfigDict(from_attributes=True, protected_namespaces=())
 
     id: int
+    recipient_id: int | None = None
+    scope: str = "home"
     question: str
     context_sent: str
     answer: str

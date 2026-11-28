@@ -105,3 +105,28 @@ class RecipientOverviewOut(BaseModel):
     adherence_percent: int
     last_completed_task: CareTaskOut | None = None
     next_pending_task: CareTaskOut | None = None
+
+
+class InviteCreateRequest(BaseModel):
+    created_by_id: int | None = None
+    recipient_id: int | None = None
+    suggested_relation: str | None = Field(default=None, max_length=80)
+
+
+class InviteOut(BaseModel):
+    token: str
+    invite_path: str
+    created_by_name: str | None = None
+    recipient_id: int | None = None
+    recipient_name: str | None = None
+    suggested_relation: str | None = None
+    expires_at: datetime
+
+
+class InviteValidateOut(BaseModel):
+    valid: bool
+    token: str
+    created_by_name: str | None = None
+    recipient: CareRecipientOut | None = None
+    suggested_relation: str | None = None
+    expires_at: datetime | None = None

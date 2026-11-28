@@ -121,3 +121,37 @@ async def test_home_screen_assistant_queries_specific_profile_without_selection(
     assert "Aspirin 75mg" in answer
     assert "Ravi" in answer
 
+    # Verify home screen call sent profile-level context and logged scope='home'
+    logs_res = await client.get("/api/assistant/logs")
+    assert logs_res.status_code == 200
+    home_log = logs_res.json()[0]
+    assert home_log["scope"] == "home"
+    assert home_log["recipient_id"] is None
+    assert "CONTEXT SCOPE: HOME SCREEN (CARE PROFILES)" in home_log["context_sent"]
+
+    # Now ask from Grandpa's profile page and verify personal tasks + logs context
+    profile_events: list[dict] = []
+    async with client.stream(
+        "POST",
+        "/api/assistant/ask",
+        json={"question": "What is done today?", "recipient_id": grandpa.id},
+    ) as response:
+        assert response.status_code == 200
+        async for line in response.aiter_lines():
+            if line.startswith("data: "):
+                profile_events.append(json.loads(line[6:]))
+
+    profile_logs_res = await client.get(
+        f"/api/assistant/logs?recipient_id={grandpa.id}"
+    )
+    assert profile_logs_res.status_code == 200
+    profile_logs = profile_logs_res.json()
+    assert len(profile_logs) == 1
+    assert profile_logs[0]["scope"] == "profile"
+    assert profile_logs[0]["recipient_id"] == grandpa.id
+    assert (
+        "CONTEXT SCOPE: PERSONAL PROFILE (TASKS & LOGS)"
+        in profile_logs[0]["context_sent"]
+    )
+    assert "RECENT PROFILE LOGS:" in profile_logs[0]["context_sent"]
+

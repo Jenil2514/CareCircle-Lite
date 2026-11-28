@@ -43,3 +43,13 @@ async def init_db() -> None:
 
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        # Ensure new nullable columns exist on pre-existing PostgreSQL volumes
+        if conn.dialect.name == "postgresql":
+            await conn.exec_driver_sql(
+                "ALTER TABLE ai_assistant_logs "
+                "ADD COLUMN IF NOT EXISTS recipient_id INTEGER REFERENCES care_recipients(id) ON DELETE SET NULL"
+            )
+            await conn.exec_driver_sql(
+                "ALTER TABLE ai_assistant_logs "
+                "ADD COLUMN IF NOT EXISTS scope VARCHAR(20) NOT NULL DEFAULT 'home'"
+            )

@@ -25,9 +25,11 @@ def _format_local_time(dt: datetime, utc_offset_minutes: int) -> str:
 
 
 def build_today_context(
-    summary: TodayTasksResponse, utc_offset_minutes: int = 0
+    summary: TodayTasksResponse,
+    utc_offset_minutes: int = 0,
+    profile_logs: list[AIAssistantLog] | None = None,
 ) -> str:
-    """Build a structured, concise plain-text context block from today's tasks."""
+    """Build personal tasks and activity/AI logs context for a specific care profile."""
     recipient_label = (
         f"{summary.recipient.name} ({summary.recipient.relationship_label})"
         if summary.recipient
@@ -36,7 +38,9 @@ def build_today_context(
     now_local = _format_local_time(summary.generated_at, utc_offset_minutes)
 
     lines: list[str] = [
+        "CONTEXT SCOPE: PERSONAL PROFILE (TASKS & LOGS)",
         f"Care Recipient: {recipient_label}",
+        f"Adherence Today: {summary.adherence_percent}% ({summary.counts.done}/{summary.counts.total} done)",
         f"Current Local Time: {now_local}",
     ]
     if summary.recipient and summary.recipient.notes:
@@ -47,7 +51,8 @@ def build_today_context(
     if summary.overdue:
         for t in summary.overdue:
             due_str = _format_local_time(t.due_time, utc_offset_minutes)
-            lines.append(f"- [{t.category}] {t.title} (was due at {due_str})")
+            note_part = f" — Notes: {t.notes}" if t.notes else ""
+            lines.append(f"- [{t.category}] {t.title} (was due at {due_str}){note_part}")
     else:
         lines.append("- None")
 
@@ -56,7 +61,8 @@ def build_today_context(
     if summary.due:
         for t in summary.due:
             due_str = _format_local_time(t.due_time, utc_offset_minutes)
-            lines.append(f"- [{t.category}] {t.title} (due at {due_str})")
+            note_part = f" — Notes: {t.notes}" if t.notes else ""
+            lines.append(f"- [{t.category}] {t.title} (due at {due_str}){note_part}")
     else:
         lines.append("- None")
 
@@ -70,9 +76,68 @@ def build_today_context(
                 if t.completed_at
                 else "earlier today"
             )
-            lines.append(f"- [{t.category}] {t.title} (done by {who} at {when})")
+            note_part = f" — Notes: {t.notes}" if t.notes else ""
+            lines.append(
+                f"- [{t.category}] {t.title} (done by {who} at {when}){note_part}"
+            )
     else:
         lines.append("- None")
+
+    lines.append("")
+    lines.append("RECENT PROFILE LOGS:")
+    if profile_logs:
+        for log in profile_logs:
+            asked_at = _format_local_time(log.created_at, utc_offset_minutes)
+            lines.append(f"- [{asked_at}] Q: {log.question} -> A: {log.answer}")
+    else:
+        lines.append("- No prior AI logs for this profile today")
+
+    return "\n".join(lines)
+
+
+def build_home_profiles_context(
+    summaries: list[TodayTasksResponse], utc_offset_minutes: int = 0
+) -> str:
+    """Build profile-level overview context for Home screen queries across all profiles."""
+    if not summaries:
+        return "CONTEXT SCOPE: HOME SCREEN (CARE PROFILES)\nNo care profiles exist yet."
+
+    now_local = _format_local_time(summaries[0].generated_at, utc_offset_minutes)
+    lines: list[str] = [
+        "CONTEXT SCOPE: HOME SCREEN (CARE PROFILES)",
+        f"Current Local Time: {now_local}",
+        f"Total Profiles: {len(summaries)}",
+    ]
+
+    for s in summaries:
+        if not s.recipient:
+            continue
+        lines.append("")
+        lines.append(
+            f"PROFILE: {s.recipient.relationship_label} ({s.recipient.name}) | "
+            f"Adherence: {s.adherence_percent}% ({s.counts.done}/{s.counts.total} done, "
+            f"{s.counts.overdue} overdue, {s.counts.due} upcoming)"
+        )
+        if s.recipient.notes:
+            lines.append(f"  Care Notes: {s.recipient.notes}")
+        if s.overdue:
+            overdue_list = ", ".join(
+                f"{t.title} (due {_format_local_time(t.due_time, utc_offset_minutes)})"
+                for t in s.overdue
+            )
+            lines.append(f"  Overdue: {overdue_list}")
+        if s.due:
+            due_list = ", ".join(
+                f"{t.title} (due {_format_local_time(t.due_time, utc_offset_minutes)})"
+                for t in s.due
+            )
+            lines.append(f"  Upcoming: {due_list}")
+        if s.done:
+            done_list = ", ".join(
+                f"{t.title} (by {t.completed_by.name if t.completed_by else 'family'})"
+                for t in s.done
+            )
+            lines.append(f"  Completed: {done_list}")
 
     return "\n".join(lines)
 
@@ -329,13 +394,22 @@ async def stream_assistant_response(
     start = time.perf_counter()
 
     summaries: list[TodayTasksResponse] = []
+    scope = "profile" if recipient_id is not None else "home"
+
     if recipient_id is not None:
-        summaries.append(
-            await task_service.get_today_summary(
-                db=db,
-                recipient_id=recipient_id,
-                utc_offset_minutes=utc_offset_minutes,
-            )
+        summary = await task_service.get_today_summary(
+            db=db,
+            recipient_id=recipient_id,
+            utc_offset_minutes=utc_offset_minutes,
+        )
+        summaries.append(summary)
+        profile_logs = await list_assistant_logs(
+            db=db, limit=5, recipient_id=recipient_id
+        )
+        context_sent = build_today_context(
+            summary,
+            utc_offset_minutes=utc_offset_minutes,
+            profile_logs=profile_logs,
         )
     else:
         recipients = list(
@@ -351,11 +425,9 @@ async def stream_assistant_response(
                     utc_offset_minutes=utc_offset_minutes,
                 )
             )
-
-    context_sent = "\n\n---\n\n".join(
-        build_today_context(s, utc_offset_minutes=utc_offset_minutes)
-        for s in summaries
-    )
+        context_sent = build_home_profiles_context(
+            summaries, utc_offset_minutes=utc_offset_minutes
+        )
 
     model_used = "context-synthesizer"
     collected_tokens: list[str] = []
@@ -418,6 +490,8 @@ async def stream_assistant_response(
     latency_ms = max(1, int((time.perf_counter() - start) * 1000))
 
     log_entry = AIAssistantLog(
+        recipient_id=recipient_id,
+        scope=scope,
         question=question.strip(),
         context_sent=context_sent,
         answer=full_answer,
@@ -441,12 +515,13 @@ async def stream_assistant_response(
 
 
 async def list_assistant_logs(
-    db: AsyncSession, limit: int = 25
+    db: AsyncSession, limit: int = 25, recipient_id: int | None = None
 ) -> list[AIAssistantLog]:
     """Return recent AI assistant interaction logs ordered newest first."""
-    stmt = (
-        select(AIAssistantLog)
-        .order_by(AIAssistantLog.created_at.desc(), AIAssistantLog.id.desc())
-        .limit(limit)
-    )
+    stmt = select(AIAssistantLog)
+    if recipient_id is not None:
+        stmt = stmt.where(AIAssistantLog.recipient_id == recipient_id)
+    stmt = stmt.order_by(
+        AIAssistantLog.created_at.desc(), AIAssistantLog.id.desc()
+    ).limit(limit)
     return list((await db.execute(stmt)).scalars().all())

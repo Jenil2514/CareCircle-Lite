@@ -102,6 +102,14 @@ class AIAssistantLog(Base):
     __tablename__ = "ai_assistant_logs"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    recipient_id: Mapped[int | None] = mapped_column(
+        ForeignKey("care_recipients.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    scope: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="home"
+    )
     question: Mapped[str] = mapped_column(Text, nullable=False)
     context_sent: Mapped[str] = mapped_column(Text, nullable=False)
     answer: Mapped[str] = mapped_column(Text, nullable=False)
@@ -112,3 +120,32 @@ class AIAssistantLog(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, nullable=False, index=True
     )
+
+
+class InviteLink(Base):
+    """Shareable invite token for bringing a family member into the care circle."""
+
+    __tablename__ = "invite_links"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    token: Mapped[str] = mapped_column(
+        String(64), unique=True, nullable=False, index=True
+    )
+    created_by_id: Mapped[int | None] = mapped_column(
+        ForeignKey("family_members.id", ondelete="SET NULL"), nullable=True
+    )
+    recipient_id: Mapped[int | None] = mapped_column(
+        ForeignKey("care_recipients.id", ondelete="SET NULL"), nullable=True
+    )
+    suggested_relation: Mapped[str | None] = mapped_column(
+        String(80), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+    expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+
+    created_by: Mapped[FamilyMember | None] = relationship("FamilyMember")
+    recipient: Mapped[CareRecipient | None] = relationship("CareRecipient")

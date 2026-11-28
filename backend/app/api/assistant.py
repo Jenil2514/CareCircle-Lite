@@ -35,7 +35,10 @@ async def ask_about_today(
 @router.get("/logs", response_model=list[AIAssistantLogOut])
 async def get_assistant_logs(
     limit: int = Query(default=25, ge=1, le=100),
+    recipient_id: int | None = Query(default=None),
     db: AsyncSession = Depends(get_db),
 ) -> list[AIAssistantLogOut]:
     """Return logged AI assistant questions, contexts, answers, and latencies."""
-    return await assistant_service.list_assistant_logs(db=db, limit=limit)
+    return await assistant_service.list_assistant_logs(
+        db=db, limit=limit, recipient_id=recipient_id
+    )
