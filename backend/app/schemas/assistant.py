@@ -13,7 +13,7 @@ class AssistantAskRequest(BaseModel):
 
 
 class AIAssistantLogOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
+    model_config = ConfigDict(from_attributes=True, protected_namespaces=())
 
     id: int
     question: str

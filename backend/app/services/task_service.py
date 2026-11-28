@@ -233,6 +233,7 @@ async def complete_task(
 
     task.status = "completed"
     task.completed_by_id = member.id
+    task.completed_by = member
     task.completed_at = datetime.now(timezone.utc)
     await db.commit()
 
@@ -241,6 +242,7 @@ async def complete_task(
             select(CareTask)
             .options(selectinload(CareTask.completed_by))
             .where(CareTask.id == task.id)
+            .execution_options(populate_existing=True)
         )
     ).scalar_one()
 
@@ -267,6 +269,7 @@ async def uncomplete_task(db: AsyncSession, task_id: int) -> CareTask:
 
     task.status = "pending"
     task.completed_by_id = None
+    task.completed_by = None
     task.completed_at = None
     await db.commit()
 
@@ -275,6 +278,7 @@ async def uncomplete_task(db: AsyncSession, task_id: int) -> CareTask:
             select(CareTask)
             .options(selectinload(CareTask.completed_by))
             .where(CareTask.id == task.id)
+            .execution_options(populate_existing=True)
         )
     ).scalar_one()
 
