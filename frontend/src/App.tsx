@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -82,6 +82,7 @@ export default function App() {
     useState<CareRecipient | null>(null);
   const [pendingRelationDefault, setPendingRelationDefault] = useState("");
   const [activityRefresh, setActivityRefresh] = useState(0);
+  const loadSeqRef = useRef(0);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -91,18 +92,25 @@ export default function App() {
   }, []);
 
   const loadData = useCallback(
-    async (overrideCircleId?: number | null) => {
+    async (
+      overrideCircleId?: number | null,
+      overrideMemberId?: number | null
+    ) => {
+      const seq = ++loadSeqRef.current;
       try {
         setError(null);
         setIsRefreshing(true);
         setIsLoadingProfiles(true);
         const memberList = await fetchMembers();
+        if (seq !== loadSeqRef.current) return;
         setMembers(memberList);
 
+        const targetMemberId =
+          overrideMemberId !== undefined ? overrideMemberId : activeMemberId;
         const matchedMember =
-          memberList.find((m) => m.id === activeMemberId) ?? null;
+          memberList.find((m) => m.id === targetMemberId) ?? null;
 
-        if (!matchedMember && activeMemberId !== null) {
+        if (!matchedMember && targetMemberId !== null) {
           localStorage.removeItem(STORAGE_MEMBER_KEY);
           localStorage.removeItem(STORAGE_CIRCLE_KEY);
           setActiveMemberId(null);
@@ -130,6 +138,7 @@ export default function App() {
 
         if (matchedMember && resolvedCircleId !== null) {
           const overviewList = await fetchRecipientsOverview(resolvedCircleId);
+          if (seq !== loadSeqRef.current) return;
           setOverviews(overviewList);
         } else {
           setOverviews([]);
@@ -137,19 +146,23 @@ export default function App() {
 
         if (selectedRecipientId !== null) {
           const today = await fetchTodayTasks(selectedRecipientId);
+          if (seq !== loadSeqRef.current) return;
           setTodayData(today);
         } else {
           setTodayData(null);
         }
         setActivityRefresh((n) => n + 1);
       } catch (err) {
+        if (seq !== loadSeqRef.current) return;
         setError(
           err instanceof Error ? err.message : "Could not load care profiles."
         );
       } finally {
-        setIsRefreshing(false);
-        setIsLoadingProfiles(false);
-        setLoading(false);
+        if (seq === loadSeqRef.current) {
+          setIsRefreshing(false);
+          setIsLoadingProfiles(false);
+          setLoading(false);
+        }
       }
     },
     [selectedRecipientId, activeMemberId, activeCircleId]
@@ -284,7 +297,7 @@ export default function App() {
     clearInviteFromUrl();
 
     const [, loadedRelations] = await Promise.all([
-      loadData(nextCircleId),
+      loadData(nextCircleId, member.id),
       loadMemberRelations(member.id),
     ]);
     showToast(
@@ -331,7 +344,7 @@ export default function App() {
     clearInviteFromUrl();
 
     const [, loadedRelations] = await Promise.all([
-      loadData(nextCircleId),
+      loadData(nextCircleId, member.id),
       loadMemberRelations(member.id),
     ]);
     showToast(`Signed in as ${member.name}`);
