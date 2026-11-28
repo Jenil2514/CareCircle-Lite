@@ -1,11 +1,12 @@
-import { useState, type FormEvent } from "react";
-import { ArrowRight, HeartHandshake, UserPlus } from "lucide-react";
-import type { CareRecipient, FamilyMember } from "../types/care";
+import { useEffect, useState, type FormEvent } from "react";
+import { ArrowRight, HeartHandshake, Sparkles, UserPlus } from "lucide-react";
+import type { CareRecipient, FamilyMember, InviteValidation } from "../types/care";
 import { AvatarInitials } from "./AvatarInitials";
 
 interface LoginOnboardingProps {
   recipient: CareRecipient | null;
   existingMembers: FamilyMember[];
+  inviteInfo?: InviteValidation | null;
   onLogin: (name: string, relation: string) => Promise<void>;
   onQuickSelect: (member: FamilyMember) => void;
 }
@@ -22,13 +23,22 @@ const RELATION_PRESETS = [
 export function LoginOnboarding({
   recipient,
   existingMembers,
+  inviteInfo,
   onLogin,
   onQuickSelect,
 }: LoginOnboardingProps) {
   const [name, setName] = useState("");
-  const [relation, setRelation] = useState("");
+  const [relation, setRelation] = useState(inviteInfo?.suggested_relation ?? "");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (inviteInfo?.suggested_relation) {
+      setRelation(inviteInfo.suggested_relation);
+    }
+  }, [inviteInfo]);
+
+  const targetRecipient = inviteInfo?.recipient ?? recipient;
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -56,11 +66,27 @@ export function LoginOnboarding({
             CareCircle Lite
           </h1>
           <p className="mt-1.5 text-base font-medium text-slate-600">
-            {recipient
-              ? `Shared care plan for ${recipient.relationship_label} (${recipient.name})`
+            {targetRecipient
+              ? `Shared care plan for ${targetRecipient.relationship_label} (${targetRecipient.name})`
               : "Shared family care coordination"}
           </p>
         </div>
+
+        {inviteInfo?.valid && (
+          <div className="flex items-start gap-3 rounded-2xl border border-teal-200 bg-teal-50 p-4 text-teal-900 shadow-xs">
+            <Sparkles className="mt-0.5 h-5 w-5 shrink-0 text-teal-600" />
+            <div className="text-sm leading-snug">
+              <p className="font-bold">
+                {inviteInfo.created_by_name
+                  ? `${inviteInfo.created_by_name} invited you to join CareCircle!`
+                  : "You've been invited to join CareCircle!"}
+              </p>
+              <p className="mt-0.5 text-teal-800">
+                Enter your name and relation below to get started.
+              </p>
+            </div>
+          </div>
+        )}
 
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
           <div className="flex items-center gap-2 text-slate-900">

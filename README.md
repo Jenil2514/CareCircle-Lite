@@ -111,8 +111,10 @@ Tests run against an isolated in-memory async SQLite database (`sqlite+aiosqlite
 | `POST` | `/api/tasks/{task_id}/complete` | Idempotent one-tap mark done (`completed_by_id`) |
 | `POST` | `/api/tasks/{task_id}/uncomplete` | Revert a completed task back to pending |
 | `DELETE` | `/api/tasks/{task_id}` | Delete a care task |
-| `POST` | `/api/assistant/ask` | SSE streaming response grounded in today's tasks |
-| `GET` | `/api/assistant/logs` | View logged AI queries, contexts, answers, and latencies |
+| `POST` | `/api/invites` | Generate a 7-day shareable family invite link (`/?invite=<token>`) |
+| `GET` | `/api/invites/{token}` | Validate an invite token and retrieve inviter/profile info |
+| `POST` | `/api/assistant/ask` | SSE streaming response grounded in profiles (home) or personal tasks + logs (profile) |
+| `GET` | `/api/assistant/logs` | View logged AI queries, scopes, contexts, answers, and latencies |
 
 ---
 

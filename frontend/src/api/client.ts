@@ -5,6 +5,9 @@ import type {
   CreateRecipientPayload,
   CreateTaskPayload,
   FamilyMember,
+  InviteCreatePayload,
+  InviteResponse,
+  InviteValidation,
   MemberLoginPayload,
   RecipientOverview,
   StreamDoneMeta,
@@ -110,10 +113,33 @@ export async function uncompleteTask(taskId: number): Promise<CareTask> {
 }
 
 export async function fetchAssistantLogs(
-  limit = 20
+  limit = 20,
+  recipientId?: number
 ): Promise<AIAssistantLog[]> {
-  const res = await fetch(`/api/assistant/logs?limit=${limit}`);
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (recipientId !== undefined) {
+    params.set("recipient_id", String(recipientId));
+  }
+  const res = await fetch(`/api/assistant/logs?${params.toString()}`);
   return handleResponse<AIAssistantLog[]>(res);
+}
+
+export async function createInviteLink(
+  payload: InviteCreatePayload
+): Promise<InviteResponse> {
+  const res = await fetch("/api/invites", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  return handleResponse<InviteResponse>(res);
+}
+
+export async function validateInviteLink(
+  token: string
+): Promise<InviteValidation> {
+  const res = await fetch(`/api/invites/${encodeURIComponent(token)}`);
+  return handleResponse<InviteValidation>(res);
 }
 
 export async function streamAskToday(

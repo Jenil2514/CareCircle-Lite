@@ -17,6 +17,7 @@ import {
   fetchTodayTasks,
   loginMember,
   uncompleteTask,
+  validateInviteLink,
 } from "./api/client";
 import { AILogsDrawer } from "./components/AILogsDrawer";
 import { AddProfileModal } from "./components/AddProfileModal";
@@ -24,12 +25,14 @@ import { AddTaskModal } from "./components/AddTaskModal";
 import { AskAssistantBox } from "./components/AskAssistantBox";
 import { CareProgressCard } from "./components/CareProgressCard";
 import { CaregiverBar } from "./components/CaregiverBar";
+import { InviteModal } from "./components/InviteModal";
 import { LoginOnboarding } from "./components/LoginOnboarding";
 import { TaskCard } from "./components/TaskCard";
 import type {
   CreateRecipientPayload,
   CreateTaskPayload,
   FamilyMember,
+  InviteValidation,
   RecipientOverview,
   TodayTasksResponse,
 } from "./types/care";
@@ -54,6 +57,8 @@ export default function App() {
   const [isAddTaskOpen, setIsAddTaskOpen] = useState(false);
   const [isAddProfileOpen, setIsAddProfileOpen] = useState(false);
   const [isLogsOpen, setIsLogsOpen] = useState(false);
+  const [isInviteOpen, setIsInviteOpen] = useState(false);
+  const [inviteInfo, setInviteInfo] = useState<InviteValidation | null>(null);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -99,16 +104,45 @@ export default function App() {
     void loadData();
   }, [loadData]);
 
+  useEffect(() => {
+    const token = new URLSearchParams(window.location.search).get("invite");
+    if (!token) return;
+    validateInviteLink(token)
+      .then((info) => {
+        if (info.valid) {
+          setInviteInfo(info);
+          if (info.recipient) {
+            setSelectedRecipientId(info.recipient.id);
+          }
+        } else {
+          showToast("Invite link is invalid or expired.");
+        }
+      })
+      .catch(() => {
+        showToast("Could not validate invite link.");
+      });
+  }, [showToast]);
+
   const activeMember =
     members.find((m) => m.id === activeMemberId) ?? null;
 
   const selectedOverview =
     overviews.find((o) => o.recipient.id === selectedRecipientId) ?? null;
 
+  const clearInviteFromUrl = () => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.has("invite")) {
+      url.searchParams.delete("invite");
+      window.history.replaceState({}, "", url.pathname + url.search);
+    }
+    setInviteInfo(null);
+  };
+
   const handleLogin = async (name: string, relation: string) => {
     const member = await loginMember({ name, relation });
     localStorage.setItem(STORAGE_MEMBER_KEY, String(member.id));
     setActiveMemberId(member.id);
+    clearInviteFromUrl();
     await loadData();
     showToast(`Signed in as ${member.name} (${member.relation})`);
   };
@@ -116,6 +150,7 @@ export default function App() {
   const handleQuickSelect = (member: FamilyMember) => {
     localStorage.setItem(STORAGE_MEMBER_KEY, String(member.id));
     setActiveMemberId(member.id);
+    clearInviteFromUrl();
     showToast(`Signed in as ${member.name}`);
   };
 
@@ -179,6 +214,7 @@ export default function App() {
       <LoginOnboarding
         recipient={overviews[0]?.recipient ?? null}
         existingMembers={members}
+        inviteInfo={inviteInfo}
         onLogin={handleLogin}
         onQuickSelect={handleQuickSelect}
       />
@@ -195,6 +231,7 @@ export default function App() {
         activeMember={activeMember}
         onLogout={handleLogout}
         onOpenLogs={() => setIsLogsOpen(true)}
+        onOpenInvite={() => setIsInviteOpen(true)}
       />
 
       <main className="mx-auto max-w-6xl px-4 pt-6">
@@ -428,7 +465,20 @@ export default function App() {
 
       <AILogsDrawer
         isOpen={isLogsOpen}
+        recipientId={selectedRecipientId ?? undefined}
+        recipientLabel={
+          selectedRecipientId && activeRecipient
+            ? activeRecipient.relationship_label
+            : undefined
+        }
         onClose={() => setIsLogsOpen(false)}
+      />
+
+      <InviteModal
+        isOpen={isInviteOpen}
+        activeMember={activeMember}
+        selectedRecipient={selectedRecipientId ? activeRecipient : null}
+        onClose={() => setIsInviteOpen(false)}
       />
     </div>
   );

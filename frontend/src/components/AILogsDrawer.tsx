@@ -5,21 +5,28 @@ import type { AIAssistantLog } from "../types/care";
 
 interface AILogsDrawerProps {
   isOpen: boolean;
+  recipientId?: number;
+  recipientLabel?: string;
   onClose: () => void;
 }
 
-export function AILogsDrawer({ isOpen, onClose }: AILogsDrawerProps) {
+export function AILogsDrawer({
+  isOpen,
+  recipientId,
+  recipientLabel,
+  onClose,
+}: AILogsDrawerProps) {
   const [logs, setLogs] = useState<AIAssistantLog[]>([]);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     if (!isOpen) return;
     setLoading(true);
-    fetchAssistantLogs(20)
+    fetchAssistantLogs(20, recipientId)
       .then(setLogs)
       .catch(() => setLogs([]))
       .finally(() => setLoading(false));
-  }, [isOpen]);
+  }, [isOpen, recipientId]);
 
   if (!isOpen) return null;
 
@@ -30,7 +37,9 @@ export function AILogsDrawer({ isOpen, onClose }: AILogsDrawerProps) {
           <div className="flex items-center gap-2">
             <Database className="h-5 w-5 text-teal-700" />
             <h2 className="text-lg font-bold text-slate-900">
-              AI Interaction Logs
+              {recipientLabel
+                ? `${recipientLabel}'s AI Logs`
+                : "AI Interaction Logs"}
             </h2>
           </div>
           <button
@@ -61,7 +70,7 @@ export function AILogsDrawer({ isOpen, onClose }: AILogsDrawerProps) {
               >
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-slate-500">
                   <span>
-                    #{log.id} • {log.model_used}
+                    #{log.id} • {log.scope === "profile" ? "Profile (Tasks & Logs)" : "Home (Profiles)"} • {log.model_used}
                   </span>
                   <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-slate-700 shadow-2xs">
                     <Clock className="h-3 w-3 text-teal-600" />

@@ -91,12 +91,39 @@ export interface CreateTaskPayload {
 
 export interface AIAssistantLog {
   id: number;
+  recipient_id?: number | null;
+  scope?: string;
   question: string;
   context_sent: string;
   answer: string;
   latency_ms: number;
   model_used: string;
   created_at: string;
+}
+
+export interface InviteCreatePayload {
+  created_by_id?: number | null;
+  recipient_id?: number | null;
+  suggested_relation?: string | null;
+}
+
+export interface InviteResponse {
+  token: string;
+  invite_path: string;
+  created_by_name: string | null;
+  recipient_id: number | null;
+  recipient_name: string | null;
+  suggested_relation: string | null;
+  expires_at: string;
+}
+
+export interface InviteValidation {
+  valid: boolean;
+  token: string;
+  created_by_name: string | null;
+  recipient: CareRecipient | null;
+  suggested_relation: string | null;
+  expires_at: string | null;
 }
 
 export interface StreamDoneMeta {

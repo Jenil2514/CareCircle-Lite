@@ -1,4 +1,4 @@
-import { HeartHandshake, History, LogOut } from "lucide-react";
+import { HeartHandshake, History, Link2, LogOut } from "lucide-react";
 import type { CareRecipient, FamilyMember } from "../types/care";
 import { AvatarInitials } from "./AvatarInitials";
 
@@ -7,6 +7,7 @@ interface CaregiverBarProps {
   activeMember: FamilyMember;
   onLogout: () => void;
   onOpenLogs: () => void;
+  onOpenInvite: () => void;
 }
 
 export function CaregiverBar({
@@ -14,6 +15,7 @@ export function CaregiverBar({
   activeMember,
   onLogout,
   onOpenLogs,
+  onOpenInvite,
 }: CaregiverBarProps) {
   return (
     <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
@@ -50,6 +52,16 @@ export function CaregiverBar({
               </p>
             </div>
           </div>
+
+          <button
+            type="button"
+            onClick={onOpenInvite}
+            title="Create invite link"
+            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-teal-200 bg-teal-50 px-3 py-2 text-sm font-semibold text-teal-800 transition hover:bg-teal-100 active:scale-[0.98]"
+          >
+            <Link2 className="h-4 w-4 text-teal-700" />
+            <span className="hidden sm:inline">Invite</span>
+          </button>
 
           <button
             type="button"

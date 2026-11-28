@@ -86,11 +86,9 @@ export function AskAssistantBox({
               : "Ask about today"}
           </h2>
         </div>
-        {!recipientId && (
-          <span className="rounded-full bg-teal-100 px-2.5 py-0.5 text-xs font-semibold text-teal-800">
-            All Profiles
-          </span>
-        )}
+        <span className="rounded-full bg-teal-100 px-2.5 py-0.5 text-xs font-semibold text-teal-800">
+          {recipientId ? "Tasks & Logs" : "Profiles Context"}
+        </span>
       </div>
 
       <form onSubmit={handleSubmit} className="mt-3 flex gap-2">
