@@ -61,6 +61,9 @@ async def test_assistant_sse_streaming_and_interaction_logging(
     streamed_answer = "".join(e["token"] for e in events if not e["done"]).strip()
     assert "8 pm BP tablet" in streamed_answer
     assert "Ravi" in streamed_answer
+    assert "\n" in streamed_answer
+    assert "✅" in streamed_answer
+    assert "🕒" in streamed_answer
 
     # Verify interaction was persisted in ai_assistant_logs
     logs_res = await client.get("/api/assistant/logs")

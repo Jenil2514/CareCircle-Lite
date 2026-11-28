@@ -147,31 +147,37 @@ def synthesize_local_answer(
     summary: TodayTasksResponse,
     utc_offset_minutes: int = 0,
 ) -> str:
-    """Generate a concise, accurate caregiver answer from today's tasks without an external LLM."""
+    """Generate a scannable bullet-point caregiver answer from today's tasks."""
     q = question.lower().strip()
     label = (
         summary.recipient.relationship_label
         if summary.recipient
-        else "their"
+        else "Care Recipient"
     )
 
-    def fmt_pending(tasks: list) -> str:
-        return ", ".join(
-            f"{t.title} (due {_format_local_time(t.due_time, utc_offset_minutes)})"
+    def overdue_lines(tasks: list) -> list[str]:
+        return [
+            f"⚠️ {t.title} — was due {_format_local_time(t.due_time, utc_offset_minutes)}"
             for t in tasks
-        )
+        ]
 
-    def fmt_done(tasks: list) -> str:
-        parts = []
+    def due_lines(tasks: list) -> list[str]:
+        return [
+            f"🕒 {t.title} — due {_format_local_time(t.due_time, utc_offset_minutes)}"
+            for t in tasks
+        ]
+
+    def done_lines(tasks: list) -> list[str]:
+        lines: list[str] = []
         for t in tasks:
-            who = t.completed_by.name if t.completed_by else "someone"
+            who = t.completed_by.name if t.completed_by else "Family"
             when = (
                 _format_local_time(t.completed_at, utc_offset_minutes)
                 if t.completed_at
                 else "today"
             )
-            parts.append(f"{who} completed {t.title} at {when}")
-        return "; ".join(parts)
+            lines.append(f"✅ {t.title} — {who} at {when}")
+        return lines
 
     # Check if asking specifically about medicines/tablets/pills
     if any(w in q for w in ("med", "pill", "tablet", "bp", "dose", "metformin")):
@@ -179,59 +185,64 @@ def synthesize_local_answer(
         med_due = [t for t in summary.due if t.category == "medicine"]
         med_done = [t for t in summary.done if t.category == "medicine"]
 
-        segments: list[str] = []
+        if not (med_overdue or med_due or med_done):
+            return f"🕒 No medicine tasks scheduled for {label} today."
+
+        blocks: list[str] = [f"**{label}'s Medicines Today**"]
         if med_overdue:
-            segments.append(f"Overdue medicines: {fmt_pending(med_overdue)}.")
+            blocks.append("\n".join(overdue_lines(med_overdue)))
         if med_due:
-            segments.append(f"Still pending today: {fmt_pending(med_due)}.")
+            blocks.append("\n".join(due_lines(med_due)))
         if med_done:
-            segments.append(f"Already given: {fmt_done(med_done)}.")
-        if not segments:
-            return f"There are no medicine tasks scheduled for {label} today."
-        return " ".join(segments)
+            blocks.append("\n".join(done_lines(med_done)))
+        return "\n\n".join(blocks)
 
     # Check if asking specifically about overdue items
     if any(w in q for w in ("overdue", "late", "missed", "urgent")):
         if not summary.overdue:
-            return f"Good news — nothing is overdue for {label} right now."
-        return f"There are {len(summary.overdue)} overdue task(s): {fmt_pending(summary.overdue)}."
+            return f"✅ Nothing is overdue for {label} right now."
+        return "\n".join([f"**Overdue for {label}**", *overdue_lines(summary.overdue)])
 
     # Check if asking specifically about what is pending / left / remaining
     if any(w in q for w in ("pending", "left", "remain", "todo", "to do", "still", "next")):
-        segments = []
+        if not summary.overdue and not summary.due:
+            return f"✅ All {summary.counts.done} tasks for {label} today are complete!"
+
+        blocks = [f"**Still Pending for {label}**"]
         if summary.overdue:
-            segments.append(f"Overdue right now: {fmt_pending(summary.overdue)}.")
+            blocks.append("\n".join(overdue_lines(summary.overdue)))
         if summary.due:
-            segments.append(f"Upcoming today: {fmt_pending(summary.due)}.")
-        if not segments:
-            return f"All {summary.counts.done} tasks for {label} today are already done!"
+            blocks.append("\n".join(due_lines(summary.due)))
         if summary.done:
-            segments.append(f"Already completed ({len(summary.done)}): {fmt_done(summary.done)}.")
-        return " ".join(segments)
+            blocks.append(
+                "\n".join([f"**Already Completed ({len(summary.done)})**", *done_lines(summary.done)])
+            )
+        return "\n\n".join(blocks)
 
     # Check if asking who did what / what is done / completed
     if any(w in q for w in ("who", "done", "completed", "did", "finished", "ravi", "priya", "sarah")):
         if not summary.done:
-            return f"No tasks have been marked done yet today for {label}."
-        msg = f"Completed today: {fmt_done(summary.done)}."
-        if summary.overdue or summary.due:
-            remaining = len(summary.overdue) + len(summary.due)
-            msg += f" There are still {remaining} task(s) left today."
-        return msg
+            return f"🕒 No tasks have been marked done yet today for {label}."
+        blocks = ["\n".join([f"**Completed Today for {label}**", *done_lines(summary.done)])]
+        remaining = len(summary.overdue) + len(summary.due)
+        if remaining > 0:
+            blocks.append(f"🕒 {remaining} task(s) still remaining today.")
+        return "\n\n".join(blocks)
 
     # General summary ("summary", "today", "how is mum", "what changed", etc.)
-    parts: list[str] = [
-        f"Here is {label}'s care update ({summary.counts.done} done, {summary.counts.overdue} overdue, {summary.counts.due} upcoming):"
+    if summary.counts.total == 0:
+        return f"🕒 No tasks are scheduled for {label} today yet."
+
+    blocks = [
+        f"**{label}'s Care Update** ({summary.counts.done} done · {summary.counts.overdue} overdue · {summary.counts.due} upcoming)"
     ]
     if summary.overdue:
-        parts.append(f"Needs attention now (overdue): {fmt_pending(summary.overdue)}.")
+        blocks.append("\n".join(["**Needs Attention**", *overdue_lines(summary.overdue)]))
     if summary.due:
-        parts.append(f"Coming up today: {fmt_pending(summary.due)}.")
+        blocks.append("\n".join(["**Upcoming Today**", *due_lines(summary.due)]))
     if summary.done:
-        parts.append(f"Completed: {fmt_done(summary.done)}.")
-    if summary.counts.total == 0:
-        return f"No tasks are scheduled for {label} today yet."
-    return " ".join(parts)
+        blocks.append("\n".join(["**Done Today**", *done_lines(summary.done)]))
+    return "\n\n".join(blocks)
 
 
 async def _stream_gemini_tokens(
@@ -244,9 +255,13 @@ async def _stream_gemini_tokens(
     )
     system_prompt = (
         "You are CareCircle Assistant helping tired family caregivers coordinate "
-        "care for an aging parent. Answer the question concisely in 1-3 short, "
-        "clear sentences using ONLY the provided today's task context. Mention "
-        "exact names and times when relevant."
+        "care for an aging parent using ONLY the provided context. "
+        "NEVER write a dense paragraph. Always format replies using short bold "
+        "section headers and one line per item:\n"
+        "- Start completed tasks with '✅ ' (include who did it and when)\n"
+        "- Start overdue tasks with '⚠️ '\n"
+        "- Start upcoming/pending tasks with '🕒 '\n"
+        "Keep every line concise and scannable."
     )
     payload = {
         "system_instruction": {"parts": [{"text": system_prompt}]},
@@ -296,9 +311,11 @@ async def _stream_openai_compat_tokens(
             {
                 "role": "system",
                 "content": (
-                    "You are CareCircle Assistant helping family caregivers. "
-                    "Answer concisely in 1-3 clear sentences using ONLY the provided "
-                    "task context."
+                    "You are CareCircle Assistant helping tired family caregivers. "
+                    "Use ONLY the provided context. NEVER write a dense paragraph. "
+                    "Format replies with short bold headers and one item per line: "
+                    "'✅ ' for completed tasks (with who & when), '⚠️ ' for overdue, "
+                    "and '🕒 ' for upcoming tasks."
                 ),
             },
             {
@@ -362,10 +379,10 @@ def synthesize_multi_recipient_answer(
 
     per_person_answers: list[str] = []
     for s in summaries:
-        label = s.recipient.relationship_label if s.recipient else "Care Recipient"
-        ans = synthesize_local_answer(question, s, utc_offset_minutes)
-        per_person_answers.append(f"{label}: {ans}")
-    return " | ".join(per_person_answers)
+        per_person_answers.append(
+            synthesize_local_answer(question, s, utc_offset_minutes)
+        )
+    return "\n\n".join(per_person_answers)
 
 
 async def _stream_local_synthesizer(

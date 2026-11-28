@@ -1,8 +1,112 @@
-import { useState, type FormEvent } from "react";
-import { Mic, MicOff, Send, Sparkles } from "lucide-react";
+import { useState, type FormEvent, type ReactNode } from "react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Clock,
+  Mic,
+  MicOff,
+  Send,
+  Sparkles,
+} from "lucide-react";
 import { streamAskToday } from "../api/client";
 import { useSpeechRecognition } from "../hooks/useSpeechRecognition";
 import type { StreamDoneMeta } from "../types/care";
+
+function renderInlineBold(text: string): ReactNode {
+  const parts = text.split(/(\*\*[^*]+\*\*)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+      return (
+        <strong key={idx} className="font-bold text-slate-900">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    return <span key={idx}>{part}</span>;
+  });
+}
+
+function FormattedAssistantAnswer({
+  answer,
+  isStreaming,
+}: {
+  answer: string;
+  isStreaming: boolean;
+}) {
+  const lines = answer.split("\n");
+
+  return (
+    <div className="space-y-1.5 text-sm leading-relaxed text-slate-800 sm:text-base">
+      {lines.map((rawLine, idx) => {
+        const line = rawLine.trim();
+        if (!line) {
+          return <div key={idx} className="h-1.5" />;
+        }
+
+        if (line.startsWith("✅ ")) {
+          return (
+            <div
+              key={idx}
+              className="flex items-start gap-2 rounded-lg bg-emerald-50/80 px-2.5 py-1.5 text-emerald-950"
+            >
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+              <span className="flex-1">{renderInlineBold(line.slice(2).trim())}</span>
+            </div>
+          );
+        }
+
+        if (line.startsWith("⚠️ ") || line.startsWith("⚠ ")) {
+          const content = line.replace(/^⚠️?\s*/, "");
+          return (
+            <div
+              key={idx}
+              className="flex items-start gap-2 rounded-lg bg-rose-50/80 px-2.5 py-1.5 text-rose-950"
+            >
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+              <span className="flex-1">{renderInlineBold(content)}</span>
+            </div>
+          );
+        }
+
+        if (line.startsWith("🕒 ")) {
+          return (
+            <div
+              key={idx}
+              className="flex items-start gap-2 rounded-lg bg-sky-50/80 px-2.5 py-1.5 text-slate-900"
+            >
+              <Clock className="mt-0.5 h-4 w-4 shrink-0 text-sky-700" />
+              <span className="flex-1">{renderInlineBold(line.slice(2).trim())}</span>
+            </div>
+          );
+        }
+
+        if (/^[•\-*]\s+/.test(line)) {
+          return (
+            <div key={idx} className="flex items-start gap-2 pl-1">
+              <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-teal-600" />
+              <span className="flex-1">
+                {renderInlineBold(line.replace(/^[•\-*]\s+/, ""))}
+              </span>
+            </div>
+          );
+        }
+
+        if (line.startsWith("**")) {
+          return (
+            <p key={idx} className="pt-1 text-sm font-bold text-slate-900 sm:text-base">
+              {renderInlineBold(line)}
+            </p>
+          );
+        }
+
+        return <p key={idx}>{renderInlineBold(line)}</p>;
+      })}
+      {isStreaming && (
+        <span className="inline-block h-4 w-2 animate-pulse rounded-xs bg-teal-600 align-middle" />
+      )}
+    </div>
+  );
+}
 
 interface AskAssistantBoxProps {
   recipientId?: number;
@@ -155,14 +259,9 @@ export function AskAssistantBox({
 
       {(answer || isStreaming) && (
         <div className="mt-4 rounded-xl border border-teal-100 bg-white p-4 shadow-xs">
-          <p className="text-base leading-relaxed text-slate-800">
-            {answer}
-            {isStreaming && (
-              <span className="ml-1 inline-block h-4 w-2 animate-pulse rounded-xs bg-teal-600 align-middle" />
-            )}
-          </p>
+          <FormattedAssistantAnswer answer={answer} isStreaming={isStreaming} />
           {meta && !isStreaming && (
-            <div className="mt-2 flex items-center gap-3 text-xs font-medium text-slate-500">
+            <div className="mt-3 flex items-center gap-3 border-t border-slate-100 pt-2 text-xs font-medium text-slate-500">
               <span>Responded in {meta.latency_ms} ms</span>
               <span>•</span>
               <span>Logged (#{meta.log_id})</span>

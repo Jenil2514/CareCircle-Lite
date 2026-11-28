@@ -80,7 +80,7 @@ export function AILogsDrawer({
                 <p className="mt-2 text-base font-bold text-slate-900">
                   Q: {log.question}
                 </p>
-                <p className="mt-1.5 text-sm leading-relaxed text-slate-700">
+                <p className="mt-1.5 whitespace-pre-line text-sm leading-relaxed text-slate-700">
                   A: {log.answer}
                 </p>
                 <details className="mt-2">
