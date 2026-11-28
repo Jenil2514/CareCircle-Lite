@@ -1,0 +1,138 @@
+import type {
+  AIAssistantLog,
+  CareTask,
+  CreateTaskPayload,
+  FamilyMember,
+  StreamDoneMeta,
+  TaskCompleteResponse,
+  TodayTasksResponse,
+} from "../types/care";
+
+/** Client's local offset ahead of UTC in minutes (e.g., +330 for IST). */
+export function getLocalUtcOffsetMinutes(): number {
+  return -new Date().getTimezoneOffset();
+}
+
+async function handleResponse<T>(res: Response): Promise<T> {
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(text || `Request failed with status ${res.status}`);
+  }
+  if (res.status === 204) {
+    return undefined as T;
+  }
+  return res.json() as Promise<T>;
+}
+
+export async function fetchMembers(): Promise<FamilyMember[]> {
+  const res = await fetch("/api/members");
+  return handleResponse<FamilyMember[]>(res);
+}
+
+export async function fetchTodayTasks(
+  recipientId?: number
+): Promise<TodayTasksResponse> {
+  const params = new URLSearchParams({
+    utc_offset_minutes: String(getLocalUtcOffsetMinutes()),
+  });
+  if (recipientId !== undefined) {
+    params.set("recipient_id", String(recipientId));
+  }
+  const res = await fetch(`/api/tasks/today?${params.toString()}`);
+  return handleResponse<TodayTasksResponse>(res);
+}
+
+export async function createTask(payload: CreateTaskPayload): Promise<CareTask> {
+  const res = await fetch("/api/tasks", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  return handleResponse<CareTask>(res);
+}
+
+export async function completeTask(
+  taskId: number,
+  completedById: number
+): Promise<TaskCompleteResponse> {
+  const res = await fetch(`/api/tasks/${taskId}/complete`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ completed_by_id: completedById }),
+  });
+  return handleResponse<TaskCompleteResponse>(res);
+}
+
+export async function uncompleteTask(taskId: number): Promise<CareTask> {
+  const res = await fetch(`/api/tasks/${taskId}/uncomplete`, {
+    method: "POST",
+  });
+  return handleResponse<CareTask>(res);
+}
+
+export async function fetchAssistantLogs(
+  limit = 20
+): Promise<AIAssistantLog[]> {
+  const res = await fetch(`/api/assistant/logs?limit=${limit}`);
+  return handleResponse<AIAssistantLog[]>(res);
+}
+
+export async function streamAskToday(
+  question: string,
+  recipientId: number | undefined,
+  onToken: (token: string) => void,
+  onDone: (meta: StreamDoneMeta) => void
+): Promise<void> {
+  const res = await fetch("/api/assistant/ask", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      question,
+      recipient_id: recipientId ?? null,
+      utc_offset_minutes: getLocalUtcOffsetMinutes(),
+    }),
+  });
+
+  if (!res.ok || !res.body) {
+    const text = await res.text();
+    throw new Error(text || "Failed to connect to assistant stream");
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split("\n");
+    buffer = lines.pop() ?? "";
+
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+      if (!line.startsWith("data: ")) continue;
+      const jsonStr = line.slice(6).trim();
+      if (!jsonStr) continue;
+
+      const event = JSON.parse(jsonStr) as {
+        token?: string;
+        done: boolean;
+        latency_ms?: number;
+        model_used?: string;
+        log_id?: number;
+      };
+
+      if (event.done) {
+        onDone({
+          latency_ms: event.latency_ms ?? 0,
+          model_used: event.model_used ?? "context-synthesizer",
+          log_id: event.log_id ?? 0,
+        });
+      } else if (event.token) {
+        onToken(event.token);
+      }
+    }
+  }
+}
