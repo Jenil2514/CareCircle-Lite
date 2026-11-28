@@ -1,4 +1,7 @@
+import os
 from collections.abc import AsyncGenerator
+from typing import Any
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from sqlalchemy.ext.asyncio import (
     AsyncSession,
@@ -6,14 +9,65 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 from sqlalchemy.orm import DeclarativeBase
+from sqlalchemy.pool import NullPool
 
 from app.core.config import settings
 
-engine = create_async_engine(
-    settings.database_url,
-    echo=False,
-    pool_pre_ping=True,
+
+def normalize_async_database_url(raw_url: str) -> tuple[str, dict[str, Any]]:
+    """Convert standard postgres:// or postgresql:// URLs into asyncpg-compatible URLs.
+
+    Managed Postgres providers (Vercel, Neon, Supabase, Render) often pass
+    postgres:// or postgresql:// URLs with psycopg2-style query parameters like
+    sslmode=require and channel_binding=require, which asyncpg rejects.
+    """
+    cleaned = raw_url.strip()
+    parsed = urlsplit(cleaned)
+    scheme = parsed.scheme.lower()
+    connect_args: dict[str, Any] = {}
+
+    if scheme in ("postgres", "postgresql"):
+        scheme = "postgresql+asyncpg"
+    elif scheme != "postgresql+asyncpg":
+        return cleaned, connect_args
+
+    if scheme == "postgresql+asyncpg" and parsed.query:
+        kept_params: list[tuple[str, str]] = []
+        for key, value in parse_qsl(parsed.query, keep_blank_values=True):
+            lower_key = key.lower()
+            if lower_key == "sslmode":
+                if value.lower() in ("require", "verify-ca", "verify-full", "prefer"):
+                    connect_args["ssl"] = "require"
+                elif value.lower() == "disable":
+                    connect_args["ssl"] = False
+            elif lower_key == "channel_binding":
+                continue
+            else:
+                kept_params.append((key, value))
+        query = urlencode(kept_params)
+    else:
+        query = parsed.query
+
+    normalized = urlunsplit((scheme, parsed.netloc, parsed.path, query, parsed.fragment))
+    return normalized, connect_args
+
+
+_raw_db_url = (
+    os.environ.get("DATABASE_URL")
+    or os.environ.get("POSTGRES_URL")
+    or settings.database_url
 )
+_db_url, _connect_args = normalize_async_database_url(_raw_db_url)
+
+_engine_kwargs: dict[str, Any] = {
+    "echo": False,
+    "pool_pre_ping": True,
+    "connect_args": _connect_args,
+}
+if os.environ.get("VERCEL"):
+    _engine_kwargs["poolclass"] = NullPool
+
+engine = create_async_engine(_db_url, **_engine_kwargs)
 
 AsyncSessionLocal = async_sessionmaker(
     bind=engine,
