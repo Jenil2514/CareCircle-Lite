@@ -1,39 +1,47 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   AlertTriangle,
+  ArrowLeft,
   CalendarClock,
   CheckCircle2,
   Plus,
   RefreshCw,
+  UserPlus,
 } from "lucide-react";
 import {
   completeTask,
+  createRecipient,
   createTask,
   fetchMembers,
-  fetchRecipients,
+  fetchRecipientsOverview,
   fetchTodayTasks,
   loginMember,
   uncompleteTask,
 } from "./api/client";
 import { AILogsDrawer } from "./components/AILogsDrawer";
+import { AddProfileModal } from "./components/AddProfileModal";
 import { AddTaskModal } from "./components/AddTaskModal";
 import { AskAssistantBox } from "./components/AskAssistantBox";
+import { CareProgressCard } from "./components/CareProgressCard";
 import { CaregiverBar } from "./components/CaregiverBar";
 import { LoginOnboarding } from "./components/LoginOnboarding";
 import { TaskCard } from "./components/TaskCard";
 import type {
-  CareRecipient,
+  CreateRecipientPayload,
   CreateTaskPayload,
   FamilyMember,
+  RecipientOverview,
   TodayTasksResponse,
 } from "./types/care";
 
 const STORAGE_MEMBER_KEY = "carecircle_active_member_id";
 
 export default function App() {
+  const [overviews, setOverviews] = useState<RecipientOverview[]>([]);
+  const [selectedRecipientId, setSelectedRecipientId] = useState<number | null>(
+    null
+  );
   const [todayData, setTodayData] = useState<TodayTasksResponse | null>(null);
-  const [recipientPreview, setRecipientPreview] =
-    useState<CareRecipient | null>(null);
   const [members, setMembers] = useState<FamilyMember[]>([]);
   const [activeMemberId, setActiveMemberId] = useState<number | null>(() => {
     const saved = localStorage.getItem(STORAGE_MEMBER_KEY);
@@ -43,7 +51,8 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
-  const [isAddOpen, setIsAddOpen] = useState(false);
+  const [isAddTaskOpen, setIsAddTaskOpen] = useState(false);
+  const [isAddProfileOpen, setIsAddProfileOpen] = useState(false);
   const [isLogsOpen, setIsLogsOpen] = useState(false);
 
   const showToast = useCallback((message: string) => {
@@ -56,14 +65,12 @@ export default function App() {
   const loadData = useCallback(async () => {
     try {
       setError(null);
-      const [today, memberList, recipients] = await Promise.all([
-        fetchTodayTasks(),
+      const [overviewList, memberList] = await Promise.all([
+        fetchRecipientsOverview(),
         fetchMembers(),
-        fetchRecipients(),
       ]);
-      setTodayData(today);
+      setOverviews(overviewList);
       setMembers(memberList);
-      setRecipientPreview(today.recipient ?? recipients[0] ?? null);
 
       setActiveMemberId((prev) => {
         if (prev && memberList.some((m) => m.id === prev)) {
@@ -72,14 +79,21 @@ export default function App() {
         localStorage.removeItem(STORAGE_MEMBER_KEY);
         return null;
       });
+
+      if (selectedRecipientId !== null) {
+        const today = await fetchTodayTasks(selectedRecipientId);
+        setTodayData(today);
+      } else {
+        setTodayData(null);
+      }
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Could not load today's care plan."
+        err instanceof Error ? err.message : "Could not load care profiles."
       );
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [selectedRecipientId]);
 
   useEffect(() => {
     void loadData();
@@ -87,6 +101,9 @@ export default function App() {
 
   const activeMember =
     members.find((m) => m.id === activeMemberId) ?? null;
+
+  const selectedOverview =
+    overviews.find((o) => o.recipient.id === selectedRecipientId) ?? null;
 
   const handleLogin = async (name: string, relation: string) => {
     const member = await loginMember({ name, relation });
@@ -105,6 +122,7 @@ export default function App() {
   const handleLogout = () => {
     localStorage.removeItem(STORAGE_MEMBER_KEY);
     setActiveMemberId(null);
+    setSelectedRecipientId(null);
   };
 
   const handleMarkDone = async (taskId: number) => {
@@ -142,6 +160,12 @@ export default function App() {
     await loadData();
   };
 
+  const handleCreateProfile = async (payload: CreateRecipientPayload) => {
+    const created = await createRecipient(payload);
+    showToast(`Added ${created.relationship_label} (${created.name})`);
+    await loadData();
+  };
+
   if (loading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-slate-50 p-6 text-base font-medium text-slate-600">
@@ -153,7 +177,7 @@ export default function App() {
   if (!activeMember) {
     return (
       <LoginOnboarding
-        recipient={recipientPreview}
+        recipient={overviews[0]?.recipient ?? null}
         existingMembers={members}
         onLogin={handleLogin}
         onQuickSelect={handleQuickSelect}
@@ -161,12 +185,13 @@ export default function App() {
     );
   }
 
-  const recipientId = todayData?.recipient?.id ?? recipientPreview?.id ?? 1;
+  const activeRecipient =
+    todayData?.recipient ?? selectedOverview?.recipient ?? null;
 
   return (
     <div className="min-h-screen bg-slate-50 pb-24">
       <CaregiverBar
-        recipient={todayData?.recipient ?? recipientPreview}
+        recipient={selectedRecipientId ? activeRecipient : null}
         activeMember={activeMember}
         onLogout={handleLogout}
         onOpenLogs={() => setIsLogsOpen(true)}
@@ -183,178 +208,222 @@ export default function App() {
         )}
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
-          {/* LEFT COLUMN: TODAY'S CARE TASKS */}
+          {/* LEFT COLUMN: EITHER HOME PROFILES LIST OR SELECTED PERSON'S TODAY PAGE */}
           <div className="space-y-6 lg:col-span-7">
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="text-2xl font-extrabold text-slate-900">
-                  Today
-                </h2>
-                <p className="text-sm font-medium text-slate-600">
-                  {new Date().toLocaleDateString([], {
-                    weekday: "long",
-                    month: "short",
-                    day: "numeric",
-                  })}
-                </p>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => void loadData()}
-                  aria-label="Refresh tasks"
-                  className="flex min-h-[46px] min-w-[46px] items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
-                >
-                  <RefreshCw className="h-5 w-5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsAddOpen(true)}
-                  className="inline-flex min-h-[46px] items-center gap-2 rounded-xl bg-slate-900 px-4 text-base font-bold text-white shadow-sm transition hover:bg-slate-800 active:scale-[0.98]"
-                >
-                  <Plus className="h-5 w-5" />
-                  <span>Add Task</span>
-                </button>
-              </div>
-            </div>
-
-            {todayData && (
-              <div className="grid grid-cols-3 gap-2.5">
-                <div className="rounded-2xl border border-rose-200 bg-rose-50 p-3 text-center">
-                  <p className="text-2xl font-extrabold text-rose-700">
-                    {todayData.counts.overdue}
-                  </p>
-                  <p className="text-xs font-bold uppercase tracking-wide text-rose-800">
-                    Overdue
-                  </p>
-                </div>
-                <div className="rounded-2xl border border-sky-200 bg-sky-50 p-3 text-center">
-                  <p className="text-2xl font-extrabold text-sky-700">
-                    {todayData.counts.due}
-                  </p>
-                  <p className="text-xs font-bold uppercase tracking-wide text-sky-800">
-                    Due Today
-                  </p>
-                </div>
-                <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-3 text-center">
-                  <p className="text-2xl font-extrabold text-emerald-700">
-                    {todayData.counts.done}
-                  </p>
-                  <p className="text-xs font-bold uppercase tracking-wide text-emerald-800">
-                    Done
-                  </p>
-                </div>
-              </div>
-            )}
-
             {error && (
               <div className="rounded-2xl border border-rose-200 bg-rose-50 p-5 text-base font-medium text-rose-800">
                 {error}
               </div>
             )}
 
-            {todayData && (
+            {selectedRecipientId === null ? (
+              /* HOME / PROFILES SELECTION VIEW */
               <>
-                {/* OVERDUE SECTION */}
-                <section className="space-y-3">
-                  <div className="flex items-center gap-2">
-                    <AlertTriangle className="h-5 w-5 text-rose-600" />
-                    <h3 className="text-lg font-extrabold text-rose-800">
-                      Overdue ({todayData.overdue.length})
-                    </h3>
-                  </div>
-                  {todayData.overdue.length === 0 ? (
-                    <p className="rounded-2xl border border-dashed border-slate-200 bg-white p-4 text-sm font-medium text-slate-500">
-                      Nothing is overdue right now.
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h2 className="text-2xl font-extrabold text-slate-900">
+                      Care Profiles
+                    </h2>
+                    <p className="text-sm font-medium text-slate-600">
+                      Select a family member to manage today's care plan
                     </p>
-                  ) : (
-                    <div className="space-y-3">
-                      {todayData.overdue.map((task) => (
-                        <TaskCard
-                          key={task.id}
-                          task={task}
-                          variant="overdue"
-                          isBusy={busyTaskId === task.id}
-                          onMarkDone={handleMarkDone}
-                          onUndo={handleUndo}
-                        />
-                      ))}
-                    </div>
-                  )}
-                </section>
+                  </div>
 
-                {/* DUE TODAY SECTION */}
-                <section className="space-y-3">
-                  <div className="flex items-center gap-2">
-                    <CalendarClock className="h-5 w-5 text-sky-700" />
-                    <h3 className="text-lg font-extrabold text-slate-900">
-                      Due Today ({todayData.due.length})
-                    </h3>
-                  </div>
-                  {todayData.due.length === 0 ? (
-                    <p className="rounded-2xl border border-dashed border-slate-200 bg-white p-4 text-sm font-medium text-slate-500">
-                      No more pending tasks left for today.
-                    </p>
-                  ) : (
-                    <div className="space-y-3">
-                      {todayData.due.map((task) => (
-                        <TaskCard
-                          key={task.id}
-                          task={task}
-                          variant="due"
-                          isBusy={busyTaskId === task.id}
-                          onMarkDone={handleMarkDone}
-                          onUndo={handleUndo}
-                        />
-                      ))}
-                    </div>
-                  )}
-                </section>
+                  <button
+                    type="button"
+                    onClick={() => setIsAddProfileOpen(true)}
+                    className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-bold text-white shadow-sm transition hover:bg-slate-800 active:scale-[0.98]"
+                  >
+                    <UserPlus className="h-4 w-4" />
+                    <span>Add Profile</span>
+                  </button>
+                </div>
 
-                {/* DONE TODAY SECTION */}
-                <section className="space-y-3">
-                  <div className="flex items-center gap-2">
-                    <CheckCircle2 className="h-5 w-5 text-emerald-600" />
-                    <h3 className="text-lg font-extrabold text-emerald-900">
-                      Done Today ({todayData.done.length})
-                    </h3>
+                {overviews.length === 0 ? (
+                  <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-slate-500">
+                    No care profiles yet. Click "Add Profile" to get started.
                   </div>
-                  {todayData.done.length === 0 ? (
-                    <p className="rounded-2xl border border-dashed border-slate-200 bg-white p-4 text-sm font-medium text-slate-500">
-                      No tasks completed yet today.
-                    </p>
-                  ) : (
-                    <div className="space-y-3">
-                      {todayData.done.map((task) => (
-                        <TaskCard
-                          key={task.id}
-                          task={task}
-                          variant="done"
-                          isBusy={busyTaskId === task.id}
-                          onMarkDone={handleMarkDone}
-                          onUndo={handleUndo}
-                        />
-                      ))}
-                    </div>
-                  )}
-                </section>
+                ) : (
+                  <div className="space-y-4">
+                    {overviews.map((item) => (
+                      <CareProgressCard
+                        key={item.recipient.id}
+                        recipient={item.recipient}
+                        counts={item.counts}
+                        adherencePercent={item.adherence_percent}
+                        lastCompletedTask={item.last_completed_task}
+                        nextPendingTask={item.next_pending_task}
+                        onSelect={() =>
+                          setSelectedRecipientId(item.recipient.id)
+                        }
+                      />
+                    ))}
+                  </div>
+                )}
+              </>
+            ) : (
+              /* SELECTED PROFILE TODAY PAGE */
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedRecipientId(null)}
+                    className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-bold text-slate-800 shadow-2xs transition hover:bg-slate-100 active:scale-[0.98]"
+                  >
+                    <ArrowLeft className="h-4 w-4" />
+                    <span>All Profiles</span>
+                  </button>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void loadData()}
+                      aria-label="Refresh tasks"
+                      className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
+                    >
+                      <RefreshCw className="h-5 w-5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIsAddTaskOpen(true)}
+                      className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-slate-900 px-4 text-base font-bold text-white shadow-sm transition hover:bg-slate-800 active:scale-[0.98]"
+                    >
+                      <Plus className="h-5 w-5" />
+                      <span>Add Task</span>
+                    </button>
+                  </div>
+                </div>
+
+                {activeRecipient && todayData && (
+                  <CareProgressCard
+                    recipient={activeRecipient}
+                    counts={todayData.counts}
+                    adherencePercent={todayData.adherence_percent}
+                    lastCompletedTask={todayData.done[0] ?? null}
+                    nextPendingTask={
+                      todayData.overdue[0] ?? todayData.due[0] ?? null
+                    }
+                  />
+                )}
+
+                {todayData && (
+                  <>
+                    {/* OVERDUE SECTION */}
+                    <section className="space-y-3">
+                      <div className="flex items-center gap-2">
+                        <AlertTriangle className="h-5 w-5 text-rose-600" />
+                        <h3 className="text-lg font-extrabold text-rose-800">
+                          Overdue ({todayData.overdue.length})
+                        </h3>
+                      </div>
+                      {todayData.overdue.length === 0 ? (
+                        <p className="rounded-2xl border border-dashed border-slate-200 bg-white p-4 text-sm font-medium text-slate-500">
+                          Nothing is overdue right now.
+                        </p>
+                      ) : (
+                        <div className="space-y-3">
+                          {todayData.overdue.map((task) => (
+                            <TaskCard
+                              key={task.id}
+                              task={task}
+                              variant="overdue"
+                              isBusy={busyTaskId === task.id}
+                              onMarkDone={handleMarkDone}
+                              onUndo={handleUndo}
+                            />
+                          ))}
+                        </div>
+                      )}
+                    </section>
+
+                    {/* DUE TODAY SECTION */}
+                    <section className="space-y-3">
+                      <div className="flex items-center gap-2">
+                        <CalendarClock className="h-5 w-5 text-sky-700" />
+                        <h3 className="text-lg font-extrabold text-slate-900">
+                          Due Today ({todayData.due.length})
+                        </h3>
+                      </div>
+                      {todayData.due.length === 0 ? (
+                        <p className="rounded-2xl border border-dashed border-slate-200 bg-white p-4 text-sm font-medium text-slate-500">
+                          No more pending tasks left for today.
+                        </p>
+                      ) : (
+                        <div className="space-y-3">
+                          {todayData.due.map((task) => (
+                            <TaskCard
+                              key={task.id}
+                              task={task}
+                              variant="due"
+                              isBusy={busyTaskId === task.id}
+                              onMarkDone={handleMarkDone}
+                              onUndo={handleUndo}
+                            />
+                          ))}
+                        </div>
+                      )}
+                    </section>
+
+                    {/* DONE TODAY SECTION */}
+                    <section className="space-y-3">
+                      <div className="flex items-center gap-2">
+                        <CheckCircle2 className="h-5 w-5 text-emerald-600" />
+                        <h3 className="text-lg font-extrabold text-emerald-900">
+                          Done Today ({todayData.done.length})
+                        </h3>
+                      </div>
+                      {todayData.done.length === 0 ? (
+                        <p className="rounded-2xl border border-dashed border-slate-200 bg-white p-4 text-sm font-medium text-slate-500">
+                          No tasks completed yet today.
+                        </p>
+                      ) : (
+                        <div className="space-y-3">
+                          {todayData.done.map((task) => (
+                            <TaskCard
+                              key={task.id}
+                              task={task}
+                              variant="done"
+                              isBusy={busyTaskId === task.id}
+                              onMarkDone={handleMarkDone}
+                              onUndo={handleUndo}
+                            />
+                          ))}
+                        </div>
+                      )}
+                    </section>
+                  </>
+                )}
               </>
             )}
           </div>
 
-          {/* RIGHT COLUMN: ASK ABOUT TODAY AI ASSISTANT (sticky on desktop, top on mobile) */}
+          {/* RIGHT COLUMN: ASK ABOUT TODAY AI ASSISTANT (available on BOTH Home & Profile pages) */}
           <aside className="order-first lg:order-none lg:col-span-5 lg:sticky lg:top-24">
-            <AskAssistantBox recipientId={todayData?.recipient?.id} />
+            <AskAssistantBox
+              recipientId={selectedRecipientId ?? undefined}
+              recipientLabel={
+                selectedRecipientId && activeRecipient
+                  ? activeRecipient.relationship_label
+                  : undefined
+              }
+            />
           </aside>
         </div>
       </main>
 
-      <AddTaskModal
-        isOpen={isAddOpen}
-        recipientId={recipientId}
-        onClose={() => setIsAddOpen(false)}
-        onCreate={handleCreateTask}
+      {selectedRecipientId !== null && (
+        <AddTaskModal
+          isOpen={isAddTaskOpen}
+          recipientId={selectedRecipientId}
+          onClose={() => setIsAddTaskOpen(false)}
+          onCreate={handleCreateTask}
+        />
+      )}
+
+      <AddProfileModal
+        isOpen={isAddProfileOpen}
+        onClose={() => setIsAddProfileOpen(false)}
+        onCreate={handleCreateProfile}
       />
 
       <AILogsDrawer

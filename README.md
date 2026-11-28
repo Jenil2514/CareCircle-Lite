@@ -74,7 +74,7 @@ Tests run against an isolated in-memory async SQLite database (`sqlite+aiosqlite
 
 1. **Caregiver-First Mobile & Desktop UX (`frontend/src/`)**:
    - Tired caregivers on phones need clarity over density: large typography, high-contrast status cards (Rose for **Overdue**, Sky/White for **Due Today**, Emerald for **Done**), oversized touch targets (`min-h-[52px]`), and one-tap **"Mark Done"** directly on each card with zero hidden menus.
-   - On desktop (`lg`+), **"Ask about today"** sits in a sticky right-hand column alongside the Today task list; on mobile, it stays at the top for quick reach.
+   - On desktop (`lg`+), **"Ask about today"** sits in a sticky right-hand column alongside both the **Care Profiles Home** screen (querying across all profiles or mentioning a person directly like *"Did Grandpa take his medicine?"*) and each person's **Today** profile page; on mobile, it stays at the top for quick reach.
    - **Caregiver Login / Onboarding with Initials Avatar** (*Nice-to-have*): Family members sign in or onboard with their name and **relation** (e.g., *Daughter*, *Son*, *Visiting Nurse*) via `POST /api/members/login`, or one-tap sign in from existing members. Each caregiver gets a color-coded circular initials avatar shown in the header and completion badges.
 
 2. **Timezone-Aware "Today" Grouping (`backend/app/services/task_service.py`)**:
@@ -100,6 +100,8 @@ Tests run against an isolated in-memory async SQLite database (`sqlite+aiosqlite
 | :--- | :--- | :--- |
 | `GET` | `/health` | Service health check |
 | `GET` | `/api/recipients` | List care recipients |
+| `GET` | `/api/recipients/overview` | List care recipients with adherence % and today counts |
+| `POST` | `/api/recipients` | Create a new care recipient profile |
 | `GET` | `/api/members` | List family members / caregivers |
 | `POST` | `/api/members/login` | Sign in or onboard a family member with name and relation |
 | `GET` | `/api/tasks/today` | Today's tasks grouped into `overdue`, `due`, `done` |

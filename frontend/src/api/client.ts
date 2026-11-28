@@ -2,9 +2,11 @@ import type {
   AIAssistantLog,
   CareRecipient,
   CareTask,
+  CreateRecipientPayload,
   CreateTaskPayload,
   FamilyMember,
   MemberLoginPayload,
+  RecipientOverview,
   StreamDoneMeta,
   TaskCompleteResponse,
   TodayTasksResponse,
@@ -29,6 +31,25 @@ async function handleResponse<T>(res: Response): Promise<T> {
 export async function fetchRecipients(): Promise<CareRecipient[]> {
   const res = await fetch("/api/recipients");
   return handleResponse<CareRecipient[]>(res);
+}
+
+export async function fetchRecipientsOverview(): Promise<RecipientOverview[]> {
+  const params = new URLSearchParams({
+    utc_offset_minutes: String(getLocalUtcOffsetMinutes()),
+  });
+  const res = await fetch(`/api/recipients/overview?${params.toString()}`);
+  return handleResponse<RecipientOverview[]>(res);
+}
+
+export async function createRecipient(
+  payload: CreateRecipientPayload
+): Promise<CareRecipient> {
+  const res = await fetch("/api/recipients", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  return handleResponse<CareRecipient>(res);
 }
 
 export async function fetchMembers(): Promise<FamilyMember[]> {

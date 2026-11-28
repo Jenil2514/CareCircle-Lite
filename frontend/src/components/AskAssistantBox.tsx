@@ -6,15 +6,25 @@ import type { StreamDoneMeta } from "../types/care";
 
 interface AskAssistantBoxProps {
   recipientId?: number;
+  recipientLabel?: string;
 }
 
-const QUICK_PROMPTS = [
+const HOME_PROMPTS = [
+  "How is Mum doing today?",
+  "Did Grandpa take his medicine?",
+  "What's still pending today?",
+];
+
+const PROFILE_PROMPTS = [
   "What's still pending today?",
   "Were medicines given today?",
   "Give me a summary of today",
 ];
 
-export function AskAssistantBox({ recipientId }: AskAssistantBoxProps) {
+export function AskAssistantBox({
+  recipientId,
+  recipientLabel,
+}: AskAssistantBoxProps) {
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
@@ -63,11 +73,24 @@ export function AskAssistantBox({ recipientId }: AskAssistantBoxProps) {
     void runQuery(question);
   };
 
+  const prompts = recipientId ? PROFILE_PROMPTS : HOME_PROMPTS;
+
   return (
     <section className="rounded-2xl border border-teal-200 bg-gradient-to-br from-teal-50/90 to-white p-4 shadow-sm sm:p-5">
-      <div className="flex items-center gap-2 text-teal-900">
-        <Sparkles className="h-5 w-5 text-teal-600" />
-        <h2 className="text-lg font-bold">Ask about today</h2>
+      <div className="flex items-center justify-between gap-2 text-teal-900">
+        <div className="flex items-center gap-2">
+          <Sparkles className="h-5 w-5 text-teal-600" />
+          <h2 className="text-lg font-bold">
+            {recipientLabel
+              ? `Ask about ${recipientLabel} today`
+              : "Ask about today"}
+          </h2>
+        </div>
+        {!recipientId && (
+          <span className="rounded-full bg-teal-100 px-2.5 py-0.5 text-xs font-semibold text-teal-800">
+            All Profiles
+          </span>
+        )}
       </div>
 
       <form onSubmit={handleSubmit} className="mt-3 flex gap-2">
@@ -75,7 +98,11 @@ export function AskAssistantBox({ recipientId }: AskAssistantBoxProps) {
           type="text"
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
-          placeholder="e.g. Did anyone give the 9 am BP tablet?"
+          placeholder={
+            recipientLabel
+              ? `e.g. Did anyone give ${recipientLabel}'s medicine?`
+              : "e.g. How is Mum today? Or did Grandpa take Aspirin?"
+          }
           className="min-h-[50px] flex-1 rounded-xl border border-slate-300 bg-white px-4 text-base text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-500/20"
         />
 
@@ -109,7 +136,7 @@ export function AskAssistantBox({ recipientId }: AskAssistantBoxProps) {
       </form>
 
       <div className="mt-3 flex flex-wrap gap-2">
-        {QUICK_PROMPTS.map((prompt) => (
+        {prompts.map((prompt) => (
           <button
             key={prompt}
             type="button"

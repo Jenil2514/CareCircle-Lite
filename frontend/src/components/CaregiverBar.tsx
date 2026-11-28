@@ -29,7 +29,7 @@ export function CaregiverBar({
             <p className="text-sm font-medium text-slate-600">
               {recipient
                 ? `${recipient.relationship_label} · ${recipient.name}`
-                : "Loading care plan..."}
+                : "Select a family profile"}
             </p>
           </div>
         </div>

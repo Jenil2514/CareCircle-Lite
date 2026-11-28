@@ -57,7 +57,22 @@ export interface TodayTasksResponse {
   due: CareTask[];
   done: CareTask[];
   counts: TodayCounts;
+  adherence_percent: number;
   generated_at: string;
+}
+
+export interface RecipientOverview {
+  recipient: CareRecipient;
+  counts: TodayCounts;
+  adherence_percent: number;
+  last_completed_task: CareTask | null;
+  next_pending_task: CareTask | null;
+}
+
+export interface CreateRecipientPayload {
+  name: string;
+  relationship_label: string;
+  notes?: string | null;
 }
 
 export interface TaskCompleteResponse {
