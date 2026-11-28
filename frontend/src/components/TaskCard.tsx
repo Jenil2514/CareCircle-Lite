@@ -3,21 +3,26 @@ import {
   Check,
   ClipboardList,
   Clock,
+  Loader2,
   PhoneCall,
   Pill,
   RotateCcw,
   Stethoscope,
+  Trash2,
   Utensils,
 } from "lucide-react";
 import type { CareTask, TaskCategory } from "../types/care";
 import { AvatarInitials } from "./AvatarInitials";
 
+export type TaskBusyAction = "done" | "undo" | "delete" | null;
+
 interface TaskCardProps {
   task: CareTask;
   variant: "overdue" | "due" | "done";
-  isBusy: boolean;
+  busyAction: TaskBusyAction;
   onMarkDone: (taskId: number) => void;
   onUndo: (taskId: number) => void;
+  onDelete: (taskId: number) => void;
 }
 
 const CATEGORY_META: Record<
@@ -83,10 +88,12 @@ function getRelativeBadge(dueIso: string, variant: "overdue" | "due" | "done"): 
 export function TaskCard({
   task,
   variant,
-  isBusy,
+  busyAction,
   onMarkDone,
   onUndo,
+  onDelete,
 }: TaskCardProps) {
+  const isBusy = busyAction !== null;
   const meta = CATEGORY_META[task.category] ?? CATEGORY_META.other;
   const Icon = meta.Icon;
 
@@ -161,32 +168,70 @@ export function TaskCard({
           )}
         </div>
 
-        <div className="shrink-0">
+        <div className="flex shrink-0 items-center gap-2">
           {variant !== "done" ? (
             <button
               type="button"
               disabled={isBusy}
               onClick={() => onMarkDone(task.id)}
-              className={`flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl px-5 text-base font-bold text-white shadow-sm transition active:scale-[0.97] disabled:opacity-50 sm:w-auto ${
+              className={`flex min-h-[52px] flex-1 items-center justify-center gap-2 rounded-xl px-5 text-base font-bold text-white shadow-sm transition active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-65 sm:flex-initial ${
                 variant === "overdue"
                   ? "bg-rose-600 hover:bg-rose-700"
                   : "bg-emerald-600 hover:bg-emerald-700"
               }`}
             >
-              <Check className="h-5 w-5 stroke-[2.5]" />
-              <span>{isBusy ? "Saving..." : "Mark Done"}</span>
+              {busyAction === "done" ? (
+                <>
+                  <Loader2 className="h-5 w-5 animate-spin" />
+                  <span>Saving...</span>
+                </>
+              ) : (
+                <>
+                  <Check className="h-5 w-5 stroke-[2.5]" />
+                  <span>Mark Done</span>
+                </>
+              )}
             </button>
           ) : (
             <button
               type="button"
               disabled={isBusy}
               onClick={() => onUndo(task.id)}
-              className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-50 sm:w-auto"
+              className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-65 sm:flex-initial"
             >
-              <RotateCcw className="h-4 w-4" />
-              <span>Undo</span>
+              {busyAction === "undo" ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <span>Undoing...</span>
+                </>
+              ) : (
+                <>
+                  <RotateCcw className="h-4 w-4" />
+                  <span>Undo</span>
+                </>
+              )}
             </button>
           )}
+
+          <button
+            type="button"
+            disabled={isBusy}
+            onClick={() => onDelete(task.id)}
+            aria-label={`Remove ${task.title}`}
+            title="Remove task"
+            className={`inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-500 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 disabled:cursor-not-allowed disabled:opacity-65 ${
+              variant !== "done" ? "min-h-[52px]" : "min-h-[44px]"
+            }`}
+          >
+            {busyAction === "delete" ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin text-rose-600" />
+                <span className="text-xs text-rose-700">Removing...</span>
+              </>
+            ) : (
+              <Trash2 className="h-4 w-4" />
+            )}
+          </button>
         </div>
       </div>
     </article>

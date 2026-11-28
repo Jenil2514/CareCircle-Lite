@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { ArrowRight, Users, X } from "lucide-react";
+import { ArrowRight, Loader2, Users, X } from "lucide-react";
 import type { CareRecipient } from "../types/care";
 
 interface ProfileRelationModalProps {
@@ -129,14 +129,19 @@ export function ProfileRelationModal({
           <button
             type="submit"
             disabled={submitting || !relation.trim()}
-            className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-teal-700 text-base font-bold text-white shadow-sm transition hover:bg-teal-800 disabled:opacity-50"
+            className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-teal-700 text-base font-bold text-white shadow-sm transition hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-65"
           >
-            <span>
-              {submitting
-                ? "Saving..."
-                : `Continue to ${recipient.relationship_label}'s Plan`}
-            </span>
-            <ArrowRight className="h-5 w-5" />
+            {submitting ? (
+              <>
+                <Loader2 className="h-5 w-5 animate-spin" />
+                <span>Saving relation...</span>
+              </>
+            ) : (
+              <>
+                <span>Continue to {recipient.relationship_label}'s Plan</span>
+                <ArrowRight className="h-5 w-5" />
+              </>
+            )}
           </button>
         </form>
       </div>

@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { ArrowRight, HeartHandshake, Sparkles, UserPlus } from "lucide-react";
+import { ArrowRight, HeartHandshake, Loader2, Sparkles, UserPlus } from "lucide-react";
 import type { FamilyMember, InviteValidation } from "../types/care";
 import { AvatarInitials } from "./AvatarInitials";
 
@@ -96,10 +96,19 @@ export function LoginOnboarding({
             <button
               type="submit"
               disabled={submitting || !name.trim()}
-              className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-teal-700 text-base font-bold text-white shadow-sm transition hover:bg-teal-800 disabled:opacity-50 active:scale-[0.98]"
+              className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-teal-700 text-base font-bold text-white shadow-sm transition hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-65 active:scale-[0.98]"
             >
-              <span>{submitting ? "Signing in..." : "Enter Care Circle"}</span>
-              <ArrowRight className="h-5 w-5" />
+              {submitting ? (
+                <>
+                  <Loader2 className="h-5 w-5 animate-spin" />
+                  <span>Signing in...</span>
+                </>
+              ) : (
+                <>
+                  <span>Enter Care Circle</span>
+                  <ArrowRight className="h-5 w-5" />
+                </>
+              )}
             </button>
           </form>
         </div>

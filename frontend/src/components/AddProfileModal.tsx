@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { UserPlus, X } from "lucide-react";
+import { Loader2, UserPlus, X } from "lucide-react";
 import type { CreateRecipientPayload } from "../types/care";
 
 interface AddProfileModalProps {
@@ -137,9 +137,16 @@ export function AddProfileModal({
           <button
             type="submit"
             disabled={submitting || !name.trim() || !relationshipLabel.trim()}
-            className="flex min-h-[52px] w-full items-center justify-center rounded-xl bg-teal-700 text-base font-bold text-white shadow-sm transition hover:bg-teal-800 disabled:opacity-50"
+            className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-teal-700 text-base font-bold text-white shadow-sm transition hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-65"
           >
-            {submitting ? "Creating..." : "Create Profile"}
+            {submitting ? (
+              <>
+                <Loader2 className="h-5 w-5 animate-spin" />
+                <span>Creating profile...</span>
+              </>
+            ) : (
+              <span>Create Profile</span>
+            )}
           </button>
         </form>
       </div>

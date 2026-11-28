@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Plus, X } from "lucide-react";
+import { Loader2, Plus, X } from "lucide-react";
 import type { CreateTaskPayload, TaskCategory } from "../types/care";
 
 interface AddTaskModalProps {
@@ -49,11 +49,11 @@ export function AddTaskModal({
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape" && !submitting) onClose();
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, submitting, onClose]);
 
   if (!isOpen) return null;
 
@@ -97,7 +97,9 @@ export function AddTaskModal({
 
   return (
     <div
-      onClick={onClose}
+      onClick={() => {
+        if (!submitting) onClose();
+      }}
       className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 p-0 backdrop-blur-xs sm:items-center sm:p-4"
     >
       <div
@@ -232,10 +234,19 @@ export function AddTaskModal({
           <button
             type="submit"
             disabled={submitting || !title.trim()}
-            className="flex min-h-[54px] w-full items-center justify-center gap-2 rounded-xl bg-teal-700 text-base font-bold text-white shadow-sm transition hover:bg-teal-800 disabled:opacity-50"
+            className="flex min-h-[54px] w-full items-center justify-center gap-2 rounded-xl bg-teal-700 text-base font-bold text-white shadow-sm transition hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-65"
           >
-            <Plus className="h-5 w-5" />
-            <span>{submitting ? "Adding..." : "Add to Today's Plan"}</span>
+            {submitting ? (
+              <>
+                <Loader2 className="h-5 w-5 animate-spin" />
+                <span>Adding task...</span>
+              </>
+            ) : (
+              <>
+                <Plus className="h-5 w-5" />
+                <span>Add to Today's Plan</span>
+              </>
+            )}
           </button>
         </form>
       </div>

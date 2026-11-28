@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   CalendarClock,
   CheckCircle2,
+  Loader2,
   Plus,
   RefreshCw,
   UserPlus,
@@ -12,6 +13,7 @@ import {
   completeTask,
   createRecipient,
   createTask,
+  deleteTask,
   fetchMemberRelations,
   fetchMembers,
   fetchRecipientsOverview,
@@ -31,7 +33,7 @@ import { CaregiverBar } from "./components/CaregiverBar";
 import { InviteModal } from "./components/InviteModal";
 import { LoginOnboarding } from "./components/LoginOnboarding";
 import { ProfileRelationModal } from "./components/ProfileRelationModal";
-import { TaskCard } from "./components/TaskCard";
+import { TaskCard, type TaskBusyAction } from "./components/TaskCard";
 import type {
   CareRecipient,
   CreateRecipientPayload,
@@ -55,7 +57,11 @@ export default function App() {
     const saved = localStorage.getItem(STORAGE_MEMBER_KEY);
     return saved ? Number(saved) : null;
   });
-  const [busyTaskId, setBusyTaskId] = useState<number | null>(null);
+  const [busyTask, setBusyTask] = useState<{
+    id: number;
+    action: Exclude<TaskBusyAction, null>;
+  } | null>(null);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -80,6 +86,7 @@ export default function App() {
   const loadData = useCallback(async () => {
     try {
       setError(null);
+      setIsRefreshing(true);
       const [overviewList, memberList] = await Promise.all([
         fetchRecipientsOverview(),
         fetchMembers(),
@@ -107,6 +114,7 @@ export default function App() {
         err instanceof Error ? err.message : "Could not load care profiles."
       );
     } finally {
+      setIsRefreshing(false);
       setLoading(false);
     }
   }, [selectedRecipientId]);
@@ -245,30 +253,43 @@ export default function App() {
 
   const handleMarkDone = async (taskId: number) => {
     if (!activeMember) return;
-    setBusyTaskId(taskId);
+    setBusyTask({ id: taskId, action: "done" });
     try {
       const result = await completeTask(taskId, activeMember.id);
-      showToast(result.message);
       await loadData();
+      showToast(result.message);
     } catch (err) {
       showToast(
         err instanceof Error ? err.message : "Could not mark task done."
       );
     } finally {
-      setBusyTaskId(null);
+      setBusyTask(null);
     }
   };
 
   const handleUndo = async (taskId: number) => {
-    setBusyTaskId(taskId);
+    setBusyTask({ id: taskId, action: "undo" });
     try {
       await uncompleteTask(taskId);
-      showToast("Moved back to pending.");
       await loadData();
+      showToast("Moved back to pending.");
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Could not undo task.");
     } finally {
-      setBusyTaskId(null);
+      setBusyTask(null);
+    }
+  };
+
+  const handleDeleteTask = async (taskId: number) => {
+    setBusyTask({ id: taskId, action: "delete" });
+    try {
+      await deleteTask(taskId);
+      await loadData();
+      showToast("Task removed.");
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Could not remove task.");
+    } finally {
+      setBusyTask(null);
     }
   };
 
@@ -402,11 +423,14 @@ export default function App() {
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
+                      disabled={isRefreshing}
                       onClick={() => void loadData()}
                       aria-label="Refresh tasks"
-                      className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
+                      className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 disabled:opacity-60"
                     >
-                      <RefreshCw className="h-5 w-5" />
+                      <RefreshCw
+                        className={`h-5 w-5 ${isRefreshing ? "animate-spin text-teal-700" : ""}`}
+                      />
                     </button>
                     <button
                       type="button"
@@ -419,7 +443,14 @@ export default function App() {
                   </div>
                 </div>
 
-                {activeRecipient && todayData && (
+                {(!todayData || todayData.recipient?.id !== selectedRecipientId) && (
+                  <div className="flex items-center justify-center gap-2.5 rounded-2xl border border-slate-200 bg-white p-8 text-base font-semibold text-slate-600">
+                    <Loader2 className="h-5 w-5 animate-spin text-teal-700" />
+                    <span>Loading care plan...</span>
+                  </div>
+                )}
+
+                {activeRecipient && todayData && todayData.recipient?.id === selectedRecipientId && (
                   <CareProgressCard
                     recipient={activeRecipient}
                     counts={todayData.counts}
@@ -431,7 +462,7 @@ export default function App() {
                   />
                 )}
 
-                {todayData && (
+                {todayData && todayData.recipient?.id === selectedRecipientId && (
                   <>
                     {/* OVERDUE SECTION */}
                     <section className="space-y-3">
@@ -452,9 +483,12 @@ export default function App() {
                               key={task.id}
                               task={task}
                               variant="overdue"
-                              isBusy={busyTaskId === task.id}
+                              busyAction={
+                                busyTask?.id === task.id ? busyTask.action : null
+                              }
                               onMarkDone={handleMarkDone}
                               onUndo={handleUndo}
+                              onDelete={handleDeleteTask}
                             />
                           ))}
                         </div>
@@ -480,9 +514,12 @@ export default function App() {
                               key={task.id}
                               task={task}
                               variant="due"
-                              isBusy={busyTaskId === task.id}
+                              busyAction={
+                                busyTask?.id === task.id ? busyTask.action : null
+                              }
                               onMarkDone={handleMarkDone}
                               onUndo={handleUndo}
+                              onDelete={handleDeleteTask}
                             />
                           ))}
                         </div>
@@ -508,9 +545,12 @@ export default function App() {
                               key={task.id}
                               task={task}
                               variant="done"
-                              isBusy={busyTaskId === task.id}
+                              busyAction={
+                                busyTask?.id === task.id ? busyTask.action : null
+                              }
                               onMarkDone={handleMarkDone}
                               onUndo={handleUndo}
+                              onDelete={handleDeleteTask}
                             />
                           ))}
                         </div>

@@ -135,6 +135,13 @@ export async function uncompleteTask(taskId: number): Promise<CareTask> {
   return handleResponse<CareTask>(res);
 }
 
+export async function deleteTask(taskId: number): Promise<void> {
+  const res = await fetch(`/api/tasks/${taskId}`, {
+    method: "DELETE",
+  });
+  return handleResponse<void>(res);
+}
+
 export async function fetchTaskActivity(
   period: ActivityPeriod,
   recipientId?: number
