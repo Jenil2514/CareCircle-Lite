@@ -1,14 +1,16 @@
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.models.schema import CareRecipient, FamilyMember
+from app.models.schema import CareRecipient, FamilyMember, MemberRecipientRelation
 from app.schemas.care import (
     CareRecipientCreate,
     CareRecipientOut,
     FamilyMemberOut,
     MemberLoginRequest,
+    MemberRelationOut,
+    MemberRelationUpsert,
     RecipientOverviewOut,
 )
 from app.services import task_service
@@ -80,9 +82,9 @@ async def login_or_onboard_member(
     payload: MemberLoginRequest,
     db: AsyncSession = Depends(get_db),
 ) -> FamilyMemberOut:
-    """Sign in an existing family member or onboard a new one with their relation."""
+    """Sign in an existing family member or onboard a new one by name."""
     clean_name = payload.name.strip()
-    clean_relation = payload.relation.strip()
+    clean_relation = payload.relation.strip() if payload.relation else None
 
     stmt = select(FamilyMember).where(
         func.lower(FamilyMember.name) == clean_name.lower()
@@ -102,10 +104,63 @@ async def login_or_onboard_member(
 
     new_member = FamilyMember(
         name=clean_name,
-        role=clean_relation,
+        role=clean_relation or "Caregiver",
         avatar_color=color,
     )
     db.add(new_member)
     await db.commit()
     await db.refresh(new_member)
     return new_member
+
+
+@router.get("/members/{member_id}/relations", response_model=list[MemberRelationOut])
+async def list_member_relations(
+    member_id: int,
+    db: AsyncSession = Depends(get_db),
+) -> list[MemberRelationOut]:
+    """Return saved per-profile relations for a caregiver."""
+    stmt = select(MemberRecipientRelation).where(
+        MemberRecipientRelation.member_id == member_id
+    )
+    return list((await db.execute(stmt)).scalars().all())
+
+
+@router.put("/members/{member_id}/relations", response_model=MemberRelationOut)
+async def set_member_relation(
+    member_id: int,
+    payload: MemberRelationUpsert,
+    db: AsyncSession = Depends(get_db),
+) -> MemberRelationOut:
+    """Save or update a caregiver's relation for a specific care profile."""
+    member = await db.get(FamilyMember, member_id)
+    if member is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Family member {member_id} not found",
+        )
+    recipient = await db.get(CareRecipient, payload.recipient_id)
+    if recipient is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Care recipient {payload.recipient_id} not found",
+        )
+
+    clean_relation = payload.relation.strip()
+    stmt = select(MemberRecipientRelation).where(
+        MemberRecipientRelation.member_id == member_id,
+        MemberRecipientRelation.recipient_id == payload.recipient_id,
+    )
+    rel = (await db.execute(stmt)).scalar_one_or_none()
+    if rel is not None:
+        rel.relation = clean_relation
+    else:
+        rel = MemberRecipientRelation(
+            member_id=member_id,
+            recipient_id=payload.recipient_id,
+            relation=clean_relation,
+        )
+        db.add(rel)
+
+    await db.commit()
+    await db.refresh(rel)
+    return rel

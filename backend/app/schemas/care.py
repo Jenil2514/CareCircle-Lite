@@ -37,7 +37,20 @@ class FamilyMemberOut(BaseModel):
 
 class MemberLoginRequest(BaseModel):
     name: str = Field(..., min_length=1, max_length=100)
+    relation: str | None = Field(default=None, max_length=80)
+
+
+class MemberRelationUpsert(BaseModel):
+    recipient_id: int
     relation: str = Field(..., min_length=1, max_length=80)
+
+
+class MemberRelationOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    member_id: int
+    recipient_id: int
+    relation: str
 
 
 class CareTaskCreate(BaseModel):

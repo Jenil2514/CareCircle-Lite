@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -149,3 +149,24 @@ class InviteLink(Base):
 
     created_by: Mapped[FamilyMember | None] = relationship("FamilyMember")
     recipient: Mapped[CareRecipient | None] = relationship("CareRecipient")
+
+
+class MemberRecipientRelation(Base):
+    """Per-profile relation between a family caregiver and a care recipient."""
+
+    __tablename__ = "member_recipient_relations"
+    __table_args__ = (
+        UniqueConstraint("member_id", "recipient_id", name="uq_member_recipient"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    member_id: Mapped[int] = mapped_column(
+        ForeignKey("family_members.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    recipient_id: Mapped[int] = mapped_column(
+        ForeignKey("care_recipients.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    relation: Mapped[str] = mapped_column(String(80), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
