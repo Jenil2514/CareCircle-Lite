@@ -7,7 +7,7 @@ interface LoginOnboardingProps {
   existingMembers: FamilyMember[];
   inviteInfo?: InviteValidation | null;
   onLogin: (name: string) => Promise<void>;
-  onQuickSelect: (member: FamilyMember) => void;
+  onQuickSelect: (member: FamilyMember) => Promise<void>;
 }
 
 export function LoginOnboarding({
@@ -18,11 +18,14 @@ export function LoginOnboarding({
 }: LoginOnboardingProps) {
   const [name, setName] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [quickLoadingId, setQuickLoadingId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const isBusy = submitting || quickLoadingId !== null;
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) return;
+    if (!name.trim() || isBusy) return;
 
     setSubmitting(true);
     setError(null);
@@ -32,6 +35,19 @@ export function LoginOnboarding({
       setError(err instanceof Error ? err.message : "Could not sign in.");
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleQuickClick = async (member: FamilyMember) => {
+    if (isBusy) return;
+    setQuickLoadingId(member.id);
+    setError(null);
+    try {
+      await onQuickSelect(member);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not sign in.");
+    } finally {
+      setQuickLoadingId(null);
     }
   };
 
@@ -99,7 +115,7 @@ export function LoginOnboarding({
 
             <button
               type="submit"
-              disabled={submitting || !name.trim()}
+              disabled={isBusy || !name.trim()}
               className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-teal-700 text-base font-bold text-white shadow-sm transition hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-65 active:scale-[0.98]"
             >
               {submitting ? (
@@ -123,26 +139,34 @@ export function LoginOnboarding({
               Quick Sign In (Existing Members)
             </p>
             <div className="mt-3 space-y-2">
-              {existingMembers.map((member) => (
-                <button
-                  key={member.id}
-                  type="button"
-                  onClick={() => onQuickSelect(member)}
-                  className="flex min-h-[56px] w-full items-center justify-between rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2 text-left transition hover:border-teal-300 hover:bg-teal-50/50 active:scale-[0.99]"
-                >
-                  <div className="flex items-center gap-3">
-                    <AvatarInitials
-                      name={member.name}
-                      color={member.avatar_color}
-                      size="md"
-                    />
-                    <p className="text-base font-bold text-slate-900">
-                      {member.name}
-                    </p>
-                  </div>
-                  <ArrowRight className="h-4 w-4 text-slate-400" />
-                </button>
-              ))}
+              {existingMembers.map((member) => {
+                const isQuickLoading = quickLoadingId === member.id;
+                return (
+                  <button
+                    key={member.id}
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => void handleQuickClick(member)}
+                    className="flex min-h-[56px] w-full items-center justify-between rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2 text-left transition hover:border-teal-300 hover:bg-teal-50/50 disabled:cursor-not-allowed disabled:opacity-65 active:scale-[0.99]"
+                  >
+                    <div className="flex items-center gap-3">
+                      <AvatarInitials
+                        name={member.name}
+                        color={member.avatar_color}
+                        size="md"
+                      />
+                      <p className="text-base font-bold text-slate-900">
+                        {member.name}
+                      </p>
+                    </div>
+                    {isQuickLoading ? (
+                      <Loader2 className="h-4 w-4 animate-spin text-teal-700" />
+                    ) : (
+                      <ArrowRight className="h-4 w-4 text-slate-400" />
+                    )}
+                  </button>
+                );
+              })}
             </div>
           </div>
         )}

@@ -68,6 +68,7 @@ export default function App() {
     action: Exclude<TaskBusyAction, null>;
   } | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [isLoadingProfiles, setIsLoadingProfiles] = useState(true);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -94,6 +95,7 @@ export default function App() {
       try {
         setError(null);
         setIsRefreshing(true);
+        setIsLoadingProfiles(true);
         const memberList = await fetchMembers();
         setMembers(memberList);
 
@@ -146,6 +148,7 @@ export default function App() {
         );
       } finally {
         setIsRefreshing(false);
+        setIsLoadingProfiles(false);
         setLoading(false);
       }
     },
@@ -269,6 +272,8 @@ export default function App() {
     const member = await loginMember({ name, invite_token: inviteToken });
     const nextCircleId = member.circle_id ?? member.circles?.[0]?.id ?? null;
 
+    setIsLoadingProfiles(true);
+    setOverviews([]);
     localStorage.setItem(STORAGE_MEMBER_KEY, String(member.id));
     if (nextCircleId !== null) {
       localStorage.setItem(STORAGE_CIRCLE_KEY, String(nextCircleId));
@@ -304,6 +309,8 @@ export default function App() {
     const invitedRelation = inviteInfo?.suggested_relation ?? "";
     const inviteToken = inviteInfo?.valid ? inviteInfo.token : null;
 
+    setIsLoadingProfiles(true);
+    setOverviews([]);
     let nextCircleId = member.circle_id ?? member.circles?.[0]?.id ?? null;
     if (inviteToken) {
       try {
@@ -338,6 +345,8 @@ export default function App() {
   };
 
   const handleSelectCircle = async (circleId: number) => {
+    setIsLoadingProfiles(true);
+    setOverviews([]);
     localStorage.setItem(STORAGE_CIRCLE_KEY, String(circleId));
     setActiveCircleId(circleId);
     setSelectedRecipientId(null);
@@ -510,7 +519,12 @@ export default function App() {
                   </button>
                 </div>
 
-                {overviews.length === 0 ? (
+                {isLoadingProfiles && overviews.length === 0 ? (
+                  <div className="flex items-center justify-center gap-2.5 rounded-2xl border border-slate-200 bg-white p-10 text-base font-semibold text-slate-600">
+                    <Loader2 className="h-5 w-5 animate-spin text-teal-700" />
+                    <span>Loading your care profiles...</span>
+                  </div>
+                ) : overviews.length === 0 ? (
                   <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center">
                     <p className="text-base font-bold text-slate-800">
                       Your care circle has no profiles yet
