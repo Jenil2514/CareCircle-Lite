@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import members, tasks
+from app.api import assistant, members, tasks
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal, init_db
 from app.core.seed import seed_initial_data
@@ -34,6 +34,7 @@ app.add_middleware(
 
 app.include_router(members.router)
 app.include_router(tasks.router)
+app.include_router(assistant.router)
 
 
 @app.get("/health", tags=["health"])
