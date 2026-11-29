@@ -165,6 +165,10 @@ async def init_db() -> None:
                 "ALTER TABLE ai_assistant_logs "
                 "ADD COLUMN IF NOT EXISTS circle_id INTEGER REFERENCES care_circles(id) ON DELETE SET NULL"
             )
+            await conn.exec_driver_sql(
+                "ALTER TABLE family_members "
+                "ADD COLUMN IF NOT EXISTS password_hash VARCHAR(255)"
+            )
 
 
 async def ensure_db_initialized() -> None:

@@ -76,6 +76,7 @@ class FamilyMember(Base):
     avatar_color: Mapped[str] = mapped_column(
         String(32), nullable=False, default="#2563EB"
     )
+    password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, nullable=False
     )

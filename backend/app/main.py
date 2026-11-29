@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import assistant, invites, members, tasks
+from app.api import assistant, auth, invites, members, tasks
 from app.core.config import settings
 from app.core.database import ensure_db_initialized, get_db_status
 
@@ -33,6 +33,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.include_router(auth.router)
 app.include_router(members.router)
 app.include_router(tasks.router)
 app.include_router(assistant.router)

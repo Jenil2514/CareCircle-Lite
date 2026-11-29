@@ -3,6 +3,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.security import hash_password
 from app.models.schema import (
     AIAssistantLog,
     CareCircle,
@@ -87,20 +88,24 @@ async def seed_initial_data(db: AsyncSession) -> None:
     )
     db.add_all([mum, grandpa])
 
+    default_demo_hash = hash_password("care1234")
     ravi = FamilyMember(
         name="Ravi",
         role="Son",
         avatar_color="#2563EB",
+        password_hash=default_demo_hash,
     )
     priya = FamilyMember(
         name="Priya",
         role="Daughter",
         avatar_color="#7C3AED",
+        password_hash=default_demo_hash,
     )
     sarah = FamilyMember(
         name="Sarah",
         role="Visiting Nurse",
         avatar_color="#059669",
+        password_hash=default_demo_hash,
     )
     db.add_all([ravi, priya, sarah])
     await db.flush()

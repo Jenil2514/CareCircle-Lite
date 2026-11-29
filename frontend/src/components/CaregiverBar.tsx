@@ -97,11 +97,11 @@ export function CaregiverBar({
           <button
             type="button"
             onClick={onLogout}
-            title="Switch user / Sign out"
+            title="Sign out"
             className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 active:scale-[0.98]"
           >
             <LogOut className="h-4 w-4 text-slate-600" />
-            <span className="hidden sm:inline">Switch</span>
+            <span className="hidden sm:inline">Sign out</span>
           </button>
         </div>
       </div>

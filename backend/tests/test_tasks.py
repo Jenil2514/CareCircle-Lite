@@ -159,9 +159,13 @@ async def test_complete_task_idempotent_when_two_members_tap_done(
     assert first.json()["already_completed"] is False
     assert first.json()["task"]["completed_by"]["name"] == "Ravi"
 
+    from app.core.security import create_access_token
+
+    priya_token = create_access_token(priya.id, priya.name)
     second = await client.post(
         f"/api/tasks/{task_id}/complete",
         json={"completed_by_id": priya.id},
+        headers={"Authorization": f"Bearer {priya_token}"},
     )
     assert second.status_code == 200
     second_body = second.json()

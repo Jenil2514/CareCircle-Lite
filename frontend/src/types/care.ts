@@ -35,8 +35,22 @@ export interface FamilyMember {
 
 export interface MemberLoginPayload {
   name: string;
+  password: string;
   relation?: string | null;
   invite_token?: string | null;
+}
+
+export interface MemberRegisterPayload {
+  name: string;
+  password: string;
+  relation?: string | null;
+  invite_token?: string | null;
+}
+
+export interface AuthTokenResponse {
+  access_token: string;
+  token_type: string;
+  member: FamilyMember;
 }
 
 export interface MemberRelation {

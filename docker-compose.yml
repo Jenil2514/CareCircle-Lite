@@ -24,6 +24,7 @@ services:
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GROQ_API_KEY: ${GROQ_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-dev-insecure-change-me-carecircle-jwt-secret-key}
     depends_on:
       db:
         condition: service_healthy

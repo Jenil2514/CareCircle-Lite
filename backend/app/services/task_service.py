@@ -363,6 +363,7 @@ async def get_activity_summary(
     period: Literal["weekly", "monthly"] = "weekly",
     recipient_id: int | None = None,
     utc_offset_minutes: int = 0,
+    allowed_circle_ids: set[int] | None = None,
 ) -> ActivitySummaryOut:
     """Return daily task completion progress for the past 7 days or current month."""
     offset = timedelta(minutes=utc_offset_minutes)
@@ -386,6 +387,22 @@ async def get_activity_summary(
     stmt = select(CareTask)
     if recipient_id is not None:
         stmt = stmt.where(CareTask.recipient_id == recipient_id)
+    elif allowed_circle_ids is not None:
+        from sqlalchemy import or_
+
+        r_stmt = select(CareRecipient.id).where(
+            or_(
+                CareRecipient.circle_id.in_(allowed_circle_ids),
+                CareRecipient.circle_id.is_(None),
+            )
+            if allowed_circle_ids
+            else CareRecipient.circle_id.is_(None)
+        )
+        allowed_r_ids = list((await db.execute(r_stmt)).scalars().all())
+        if not allowed_r_ids:
+            stmt = stmt.where(CareTask.recipient_id == -1)
+        else:
+            stmt = stmt.where(CareTask.recipient_id.in_(allowed_r_ids))
     tasks = list((await db.execute(stmt)).scalars().all())
 
     counts_by_date: dict[date, list[int]] = {}

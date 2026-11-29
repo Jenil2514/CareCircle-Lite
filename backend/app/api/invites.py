@@ -7,6 +7,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.database import get_db
+from app.core.security import (
+    ensure_circle_access,
+    ensure_recipient_access,
+    get_current_member,
+)
 from app.models.schema import (
     CareCircle,
     CareCircleMembership,
@@ -30,20 +35,31 @@ router = APIRouter(prefix="/api/invites", tags=["invites"])
 @router.post("", response_model=InviteOut, status_code=status.HTTP_201_CREATED)
 async def create_invite_link(
     payload: InviteCreateRequest,
+    current_member: FamilyMember = Depends(get_current_member),
     db: AsyncSession = Depends(get_db),
 ) -> InviteOut:
     """Generate a shareable 7-day invite link scoped to the inviter's care circle."""
-    created_by_name: str | None = None
-    if payload.created_by_id is not None:
-        member = await db.get(FamilyMember, payload.created_by_id)
-        if member is not None:
-            created_by_name = member.name
+    if (
+        payload.created_by_id is not None
+        and payload.created_by_id != current_member.id
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cannot create invite links on behalf of another user.",
+        )
+
+    created_by_id = current_member.id
+    created_by_name = current_member.name
 
     recipient_name: str | None = None
     recipient_id = payload.recipient_id
     circle_id = payload.circle_id
 
+    if circle_id is not None:
+        await ensure_circle_access(db, current_member.id, circle_id)
+
     if recipient_id is not None:
+        await ensure_recipient_access(db, current_member.id, recipient_id)
         recipient = await db.get(CareRecipient, recipient_id)
         if recipient is not None:
             recipient_name = f"{recipient.relationship_label} ({recipient.name})"
@@ -52,11 +68,11 @@ async def create_invite_link(
         else:
             recipient_id = None
 
-    if circle_id is None and payload.created_by_id is not None:
+    if circle_id is None:
         membership = (
             await db.execute(
                 select(CareCircleMembership)
-                .where(CareCircleMembership.member_id == payload.created_by_id)
+                .where(CareCircleMembership.member_id == created_by_id)
                 .order_by(CareCircleMembership.id)
             )
         ).scalars().first()
@@ -75,7 +91,7 @@ async def create_invite_link(
     invite = InviteLink(
         token=token,
         circle_id=circle_id,
-        created_by_id=payload.created_by_id,
+        created_by_id=created_by_id,
         recipient_id=recipient_id,
         suggested_relation=(
             payload.suggested_relation.strip()
@@ -105,7 +121,7 @@ async def validate_invite_link(
     token: str,
     db: AsyncSession = Depends(get_db),
 ) -> InviteValidateOut:
-    """Validate an invite token and return inviter, circle, and target profile metadata."""
+    """Validate an invite token (public preview for onboarding)."""
     stmt = (
         select(InviteLink)
         .options(
@@ -141,9 +157,16 @@ async def validate_invite_link(
 async def accept_invite_link(
     token: str,
     payload: InviteAcceptRequest,
+    current_member: FamilyMember = Depends(get_current_member),
     db: AsyncSession = Depends(get_db),
 ) -> InviteAcceptOut:
-    """Add an already signed-in member into the invited CareCircle."""
+    """Add the authenticated member into the invited CareCircle."""
+    if payload.member_id is not None and payload.member_id != current_member.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cannot accept an invite link on behalf of another user.",
+        )
+
     invite = (
         await db.execute(select(InviteLink).where(InviteLink.token == token))
     ).scalar_one_or_none()
@@ -166,23 +189,18 @@ async def accept_invite_link(
             detail="Target care circle not found.",
         )
 
-    member = await db.get(FamilyMember, payload.member_id)
-    if member is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Family member not found.",
-        )
-
     existing_membership = (
         await db.execute(
             select(CareCircleMembership).where(
                 CareCircleMembership.circle_id == circle.id,
-                CareCircleMembership.member_id == member.id,
+                CareCircleMembership.member_id == current_member.id,
             )
         )
     ).scalar_one_or_none()
     if existing_membership is None:
-        db.add(CareCircleMembership(circle_id=circle.id, member_id=member.id))
+        db.add(
+            CareCircleMembership(circle_id=circle.id, member_id=current_member.id)
+        )
         await db.commit()
 
     return InviteAcceptOut(

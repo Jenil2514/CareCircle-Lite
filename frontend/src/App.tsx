@@ -11,16 +11,20 @@ import {
 } from "lucide-react";
 import {
   acceptInviteLink,
+  clearAuthToken,
   completeTask,
   createRecipient,
   createTask,
   deleteTask,
+  fetchCurrentMember,
   fetchMemberRelations,
-  fetchMembers,
   fetchRecipientsOverview,
   fetchTodayTasks,
+  getAuthToken,
   loginMember,
+  registerMember,
   saveMemberRelation,
+  setUnauthorizedHandler,
   uncompleteTask,
   validateInviteLink,
 } from "./api/client";
@@ -45,7 +49,6 @@ import type {
   TodayTasksResponse,
 } from "./types/care";
 
-const STORAGE_MEMBER_KEY = "carecircle_active_member_id";
 const STORAGE_CIRCLE_KEY = "carecircle_active_circle_id";
 
 export default function App() {
@@ -54,11 +57,7 @@ export default function App() {
     null
   );
   const [todayData, setTodayData] = useState<TodayTasksResponse | null>(null);
-  const [members, setMembers] = useState<FamilyMember[]>([]);
-  const [activeMemberId, setActiveMemberId] = useState<number | null>(() => {
-    const saved = localStorage.getItem(STORAGE_MEMBER_KEY);
-    return saved ? Number(saved) : null;
-  });
+  const [activeMember, setActiveMember] = useState<FamilyMember | null>(null);
   const [activeCircleId, setActiveCircleId] = useState<number | null>(() => {
     const saved = localStorage.getItem(STORAGE_CIRCLE_KEY);
     return saved ? Number(saved) : null;
@@ -94,49 +93,57 @@ export default function App() {
   const loadData = useCallback(
     async (
       overrideCircleId?: number | null,
-      overrideMemberId?: number | null
+      overrideMember?: FamilyMember | null
     ) => {
       const seq = ++loadSeqRef.current;
       try {
         setError(null);
         setIsRefreshing(true);
         setIsLoadingProfiles(true);
-        const memberList = await fetchMembers();
-        if (seq !== loadSeqRef.current) return;
-        setMembers(memberList);
 
-        const targetMemberId =
-          overrideMemberId !== undefined ? overrideMemberId : activeMemberId;
-        const matchedMember =
-          memberList.find((m) => m.id === targetMemberId) ?? null;
+        let currentMember =
+          overrideMember !== undefined ? overrideMember : activeMember;
 
-        if (!matchedMember && targetMemberId !== null) {
-          localStorage.removeItem(STORAGE_MEMBER_KEY);
-          localStorage.removeItem(STORAGE_CIRCLE_KEY);
-          setActiveMemberId(null);
-          setActiveCircleId(null);
+        if (!currentMember) {
+          const token = getAuthToken();
+          if (!token) {
+            setOverviews([]);
+            setTodayData(null);
+            return;
+          }
+          try {
+            currentMember = await fetchCurrentMember();
+            if (seq !== loadSeqRef.current) return;
+            setActiveMember(currentMember);
+          } catch {
+            clearAuthToken();
+            localStorage.removeItem(STORAGE_CIRCLE_KEY);
+            setActiveMember(null);
+            setActiveCircleId(null);
+            setOverviews([]);
+            setTodayData(null);
+            return;
+          }
         }
 
         let resolvedCircleId =
           overrideCircleId !== undefined ? overrideCircleId : activeCircleId;
 
-        if (matchedMember) {
-          const memberCircles = matchedMember.circles ?? [];
-          if (
-            resolvedCircleId === null ||
-            (memberCircles.length > 0 &&
-              !memberCircles.some((c) => c.id === resolvedCircleId))
-          ) {
-            resolvedCircleId =
-              matchedMember.circle_id ?? memberCircles[0]?.id ?? null;
-            if (resolvedCircleId !== null) {
-              localStorage.setItem(STORAGE_CIRCLE_KEY, String(resolvedCircleId));
-            }
-            setActiveCircleId(resolvedCircleId);
+        const memberCircles = currentMember.circles ?? [];
+        if (
+          resolvedCircleId === null ||
+          (memberCircles.length > 0 &&
+            !memberCircles.some((c) => c.id === resolvedCircleId))
+        ) {
+          resolvedCircleId =
+            currentMember.circle_id ?? memberCircles[0]?.id ?? null;
+          if (resolvedCircleId !== null) {
+            localStorage.setItem(STORAGE_CIRCLE_KEY, String(resolvedCircleId));
           }
+          setActiveCircleId(resolvedCircleId);
         }
 
-        if (matchedMember && resolvedCircleId !== null) {
+        if (resolvedCircleId !== null) {
           const overviewList = await fetchRecipientsOverview(resolvedCircleId);
           if (seq !== loadSeqRef.current) return;
           setOverviews(overviewList);
@@ -165,7 +172,7 @@ export default function App() {
         }
       }
     },
-    [selectedRecipientId, activeMemberId, activeCircleId]
+    [selectedRecipientId, activeMember, activeCircleId]
   );
 
   useEffect(() => {
@@ -187,12 +194,12 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (activeMemberId !== null) {
-      void loadMemberRelations(activeMemberId);
+    if (activeMember !== null) {
+      void loadMemberRelations(activeMember.id);
     } else {
       setRelationsMap({});
     }
-  }, [activeMemberId, loadMemberRelations]);
+  }, [activeMember, loadMemberRelations]);
 
   useEffect(() => {
     const token = new URLSearchParams(window.location.search).get("invite");
@@ -209,9 +216,6 @@ export default function App() {
         showToast("Could not validate invite link.");
       });
   }, [showToast]);
-
-  const activeMember =
-    members.find((m) => m.id === activeMemberId) ?? null;
 
   const selectedOverview =
     overviews.find((o) => o.recipient.id === selectedRecipientId) ?? null;
@@ -278,26 +282,26 @@ export default function App() {
     showToast,
   ]);
 
-  const handleLogin = async (name: string) => {
-    const invitedTarget = inviteInfo?.recipient ?? null;
-    const invitedRelation = inviteInfo?.suggested_relation ?? "";
-    const inviteToken = inviteInfo?.valid ? inviteInfo.token : null;
-    const member = await loginMember({ name, invite_token: inviteToken });
+  const completeAuthSession = async (
+    member: FamilyMember,
+    inviteToken: string | null,
+    invitedTarget: CareRecipient | null,
+    invitedRelation: string
+  ) => {
     const nextCircleId = member.circle_id ?? member.circles?.[0]?.id ?? null;
 
     setIsLoadingProfiles(true);
     setOverviews([]);
-    localStorage.setItem(STORAGE_MEMBER_KEY, String(member.id));
     if (nextCircleId !== null) {
       localStorage.setItem(STORAGE_CIRCLE_KEY, String(nextCircleId));
     }
-    setActiveMemberId(member.id);
+    setActiveMember(member);
     setActiveCircleId(nextCircleId);
     setSelectedRecipientId(null);
     clearInviteFromUrl();
 
     const [, loadedRelations] = await Promise.all([
-      loadData(nextCircleId, member.id),
+      loadData(nextCircleId, member),
       loadMemberRelations(member.id),
     ]);
     showToast(
@@ -317,44 +321,38 @@ export default function App() {
     }
   };
 
-  const handleQuickSelect = async (member: FamilyMember) => {
+  const handleLogin = async (name: string, password: string) => {
     const invitedTarget = inviteInfo?.recipient ?? null;
     const invitedRelation = inviteInfo?.suggested_relation ?? "";
     const inviteToken = inviteInfo?.valid ? inviteInfo.token : null;
+    const authRes = await loginMember({
+      name,
+      password,
+      invite_token: inviteToken,
+    });
+    await completeAuthSession(
+      authRes.member,
+      inviteToken,
+      invitedTarget,
+      invitedRelation
+    );
+  };
 
-    setIsLoadingProfiles(true);
-    setOverviews([]);
-    let nextCircleId = member.circle_id ?? member.circles?.[0]?.id ?? null;
-    if (inviteToken) {
-      try {
-        const accepted = await acceptInviteLink(inviteToken, member.id);
-        nextCircleId = accepted.circle.id;
-      } catch {
-        // Fallback to member's default circle
-      }
-    }
-
-    localStorage.setItem(STORAGE_MEMBER_KEY, String(member.id));
-    if (nextCircleId !== null) {
-      localStorage.setItem(STORAGE_CIRCLE_KEY, String(nextCircleId));
-    }
-    setActiveMemberId(member.id);
-    setActiveCircleId(nextCircleId);
-    setSelectedRecipientId(null);
-    clearInviteFromUrl();
-
-    const [, loadedRelations] = await Promise.all([
-      loadData(nextCircleId, member.id),
-      loadMemberRelations(member.id),
-    ]);
-    showToast(`Signed in as ${member.name}`);
-    if (invitedTarget) {
-      openProfileWithRelationCheck(
-        invitedTarget,
-        loadedRelations,
-        invitedRelation
-      );
-    }
+  const handleRegister = async (name: string, password: string) => {
+    const invitedTarget = inviteInfo?.recipient ?? null;
+    const invitedRelation = inviteInfo?.suggested_relation ?? "";
+    const inviteToken = inviteInfo?.valid ? inviteInfo.token : null;
+    const authRes = await registerMember({
+      name,
+      password,
+      invite_token: inviteToken,
+    });
+    await completeAuthSession(
+      authRes.member,
+      inviteToken,
+      invitedTarget,
+      invitedRelation
+    );
   };
 
   const handleSelectCircle = async (circleId: number) => {
@@ -379,15 +377,25 @@ export default function App() {
     showToast(`Saved relation: ${relation}`);
   };
 
-  const handleLogout = () => {
-    localStorage.removeItem(STORAGE_MEMBER_KEY);
+  const handleLogout = useCallback(() => {
+    clearAuthToken();
     localStorage.removeItem(STORAGE_CIRCLE_KEY);
-    setActiveMemberId(null);
+    setActiveMember(null);
     setActiveCircleId(null);
     setSelectedRecipientId(null);
+    setOverviews([]);
+    setTodayData(null);
     setRelationsMap({});
     setPendingRelationRecipient(null);
-  };
+  }, []);
+
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      handleLogout();
+      showToast("Session expired. Please sign in again.");
+    });
+    return () => setUnauthorizedHandler(null);
+  }, [handleLogout, showToast]);
 
   const handleMarkDone = async (taskId: number) => {
     if (!activeMember) return;
@@ -457,10 +465,9 @@ export default function App() {
   if (!activeMember) {
     return (
       <LoginOnboarding
-        existingMembers={members}
         inviteInfo={inviteInfo}
         onLogin={handleLogin}
-        onQuickSelect={handleQuickSelect}
+        onRegister={handleRegister}
       />
     );
   }

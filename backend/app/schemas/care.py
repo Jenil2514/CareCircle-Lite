@@ -49,8 +49,27 @@ class FamilyMemberOut(BaseModel):
 
 class MemberLoginRequest(BaseModel):
     name: str = Field(..., min_length=1, max_length=100)
+    password: str = Field(..., min_length=1, max_length=72)
     relation: str | None = Field(default=None, max_length=80)
     invite_token: str | None = Field(default=None, max_length=120)
+
+
+class MemberRegisterRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=100)
+    password: str = Field(..., min_length=6, max_length=72)
+    relation: str | None = Field(default=None, max_length=80)
+    invite_token: str | None = Field(default=None, max_length=120)
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str = Field(..., min_length=1, max_length=72)
+    new_password: str = Field(..., min_length=6, max_length=72)
+
+
+class AuthTokenResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    member: FamilyMemberOut
 
 
 class MemberRelationUpsert(BaseModel):
@@ -82,7 +101,7 @@ class CareTaskUpdate(BaseModel):
 
 
 class CareTaskCompleteRequest(BaseModel):
-    completed_by_id: int
+    completed_by_id: int | None = None
 
 
 class CareTaskOut(BaseModel):
@@ -164,7 +183,7 @@ class InviteValidateOut(BaseModel):
 
 
 class InviteAcceptRequest(BaseModel):
-    member_id: int
+    member_id: int | None = None
 
 
 class InviteAcceptOut(BaseModel):
