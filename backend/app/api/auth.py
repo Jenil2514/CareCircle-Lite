@@ -21,6 +21,8 @@ from app.schemas.care import (
     AuthTokenResponse,
     CareCircleOut,
     ChangePasswordRequest,
+    DemoLoginRequest,
+    DemoUserOut,
     FamilyMemberOut,
     MemberLoginRequest,
     MemberRegisterRequest,
@@ -271,5 +273,66 @@ async def change_password(
             detail="Current password is incorrect.",
         )
     current_member.password_hash = hash_password(payload.new_password)
+    current_member.is_demo = False
     await db.commit()
     return {"message": "Password updated successfully."}
+
+
+@router.get("/demo-users", response_model=list[DemoUserOut])
+async def list_demo_users(
+    db: AsyncSession = Depends(get_db),
+) -> list[DemoUserOut]:
+    """Return seeded demo caregivers available for one-tap quick login."""
+    stmt = (
+        select(FamilyMember)
+        .where(FamilyMember.is_demo.is_(True))
+        .order_by(FamilyMember.id)
+    )
+    return list((await db.execute(stmt)).scalars().all())
+
+
+@router.post("/demo-login", response_model=AuthTokenResponse)
+async def demo_quick_login(
+    payload: DemoLoginRequest,
+    db: AsyncSession = Depends(get_db),
+) -> AuthTokenResponse:
+    """Issue a JWT access token for a designated demo caregiver account."""
+    member = await db.get(FamilyMember, payload.member_id)
+    if member is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Demo user not found.",
+        )
+    if not member.is_demo:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Quick login is only enabled for demo accounts. Please sign in with your password.",
+        )
+
+    invited_circle_id = await _resolve_invited_circle_id(db, payload.invite_token)
+    circles = await get_member_circles(db, member.id)
+    if invited_circle_id is not None and not any(
+        c.id == invited_circle_id for c in circles
+    ):
+        db.add(CareCircleMembership(circle_id=invited_circle_id, member_id=member.id))
+        await db.commit()
+        circles = await get_member_circles(db, member.id)
+    elif not circles:
+        new_circle = CareCircle(name=f"{member.name}'s Care Circle")
+        db.add(new_circle)
+        await db.flush()
+        db.add(CareCircleMembership(circle_id=new_circle.id, member_id=member.id))
+        await db.commit()
+        circles = [new_circle]
+
+    active_circle_id = (
+        invited_circle_id
+        if invited_circle_id is not None
+        else (circles[0].id if circles else None)
+    )
+    token = create_access_token(member.id, member.name)
+    return AuthTokenResponse(
+        access_token=token,
+        token_type="bearer",
+        member=build_member_out(member, circles, active_circle_id),
+    )

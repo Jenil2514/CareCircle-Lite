@@ -16,7 +16,9 @@ import {
   createRecipient,
   createTask,
   deleteTask,
+  demoQuickLogin,
   fetchCurrentMember,
+  fetchDemoUsers,
   fetchMemberRelations,
   fetchRecipientsOverview,
   fetchTodayTasks,
@@ -43,6 +45,7 @@ import type {
   CareRecipient,
   CreateRecipientPayload,
   CreateTaskPayload,
+  DemoUser,
   FamilyMember,
   InviteValidation,
   RecipientOverview,
@@ -58,6 +61,7 @@ export default function App() {
   );
   const [todayData, setTodayData] = useState<TodayTasksResponse | null>(null);
   const [activeMember, setActiveMember] = useState<FamilyMember | null>(null);
+  const [demoUsers, setDemoUsers] = useState<DemoUser[]>([]);
   const [activeCircleId, setActiveCircleId] = useState<number | null>(() => {
     const saved = localStorage.getItem(STORAGE_CIRCLE_KEY);
     return saved ? Number(saved) : null;
@@ -198,6 +202,11 @@ export default function App() {
       void loadMemberRelations(activeMember.id);
     } else {
       setRelationsMap({});
+      fetchDemoUsers()
+        .then(setDemoUsers)
+        .catch(() => {
+          // Demo quick-login list is optional
+        });
     }
   }, [activeMember, loadMemberRelations]);
 
@@ -355,6 +364,19 @@ export default function App() {
     );
   };
 
+  const handleQuickLogin = async (demoUser: DemoUser) => {
+    const invitedTarget = inviteInfo?.recipient ?? null;
+    const invitedRelation = inviteInfo?.suggested_relation ?? "";
+    const inviteToken = inviteInfo?.valid ? inviteInfo.token : null;
+    const authRes = await demoQuickLogin(demoUser.id, inviteToken);
+    await completeAuthSession(
+      authRes.member,
+      inviteToken,
+      invitedTarget,
+      invitedRelation
+    );
+  };
+
   const handleSelectCircle = async (circleId: number) => {
     setIsLoadingProfiles(true);
     setOverviews([]);
@@ -465,9 +487,11 @@ export default function App() {
   if (!activeMember) {
     return (
       <LoginOnboarding
+        demoUsers={demoUsers}
         inviteInfo={inviteInfo}
         onLogin={handleLogin}
         onRegister={handleRegister}
+        onQuickLogin={handleQuickLogin}
       />
     );
   }

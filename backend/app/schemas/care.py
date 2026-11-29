@@ -72,6 +72,20 @@ class AuthTokenResponse(BaseModel):
     member: FamilyMemberOut
 
 
+class DemoUserOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    role: str
+    avatar_color: str
+
+
+class DemoLoginRequest(BaseModel):
+    member_id: int
+    invite_token: str | None = Field(default=None, max_length=120)
+
+
 class MemberRelationUpsert(BaseModel):
     recipient_id: int
     relation: str = Field(..., min_length=1, max_length=80)

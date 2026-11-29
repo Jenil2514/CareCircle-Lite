@@ -53,6 +53,13 @@ export interface AuthTokenResponse {
   member: FamilyMember;
 }
 
+export interface DemoUser {
+  id: number;
+  name: string;
+  role: string;
+  avatar_color: string;
+}
+
 export interface MemberRelation {
   member_id: number;
   recipient_id: number;

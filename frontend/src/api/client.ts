@@ -7,6 +7,7 @@ import type {
   CareTask,
   CreateRecipientPayload,
   CreateTaskPayload,
+  DemoUser,
   FamilyMember,
   InviteAcceptResponse,
   InviteCreatePayload,
@@ -124,6 +125,28 @@ export async function registerMember(
 export async function fetchCurrentMember(): Promise<FamilyMember> {
   const res = await authFetch("/api/auth/me");
   return handleResponse<FamilyMember>(res);
+}
+
+export async function fetchDemoUsers(): Promise<DemoUser[]> {
+  const res = await fetch("/api/auth/demo-users");
+  return handleResponse<DemoUser[]>(res);
+}
+
+export async function demoQuickLogin(
+  memberId: number,
+  inviteToken?: string | null
+): Promise<AuthTokenResponse> {
+  const res = await fetch("/api/auth/demo-login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      member_id: memberId,
+      invite_token: inviteToken ?? null,
+    }),
+  });
+  const data = await handleResponse<AuthTokenResponse>(res);
+  setAuthToken(data.access_token);
+  return data;
 }
 
 export async function fetchRecipients(): Promise<CareRecipient[]> {

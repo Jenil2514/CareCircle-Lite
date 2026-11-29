@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.security import hash_password
+from app.core.security import hash_password, verify_password
 from app.models.schema import (
     AIAssistantLog,
     CareCircle,
@@ -12,6 +12,7 @@ from app.models.schema import (
     CareTask,
     FamilyMember,
     InviteLink,
+    MemberRecipientRelation,
 )
 
 
@@ -68,6 +69,38 @@ async def seed_initial_data(db: AsyncSession) -> None:
                     CareCircleMembership(circle_id=default_circle.id, member_id=m.id)
                 )
             await db.commit()
+
+        # Ensure seeded demo accounts are flagged for quick login on upgraded DBs
+        existing_demo_count = (
+            await db.execute(
+                select(func.count())
+                .select_from(FamilyMember)
+                .where(FamilyMember.is_demo.is_(True))
+            )
+        ).scalar_one()
+        if existing_demo_count == 0:
+            demo_candidates = list(
+                (
+                    await db.execute(
+                        select(FamilyMember).where(
+                            FamilyMember.name.in_(["Ravi", "Priya", "Sarah", "Anita"])
+                        )
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            changed = False
+            for m in demo_candidates:
+                if m.password_hash is None:
+                    m.password_hash = hash_password("care1234")
+                    m.is_demo = True
+                    changed = True
+                elif verify_password("care1234", m.password_hash):
+                    m.is_demo = True
+                    changed = True
+            if changed:
+                await db.commit()
         return
 
     sharma_circle = CareCircle(name="Sharma Family Circle")
@@ -94,20 +127,30 @@ async def seed_initial_data(db: AsyncSession) -> None:
         role="Son",
         avatar_color="#2563EB",
         password_hash=default_demo_hash,
+        is_demo=True,
     )
     priya = FamilyMember(
         name="Priya",
         role="Daughter",
         avatar_color="#7C3AED",
         password_hash=default_demo_hash,
+        is_demo=True,
     )
     sarah = FamilyMember(
         name="Sarah",
         role="Visiting Nurse",
         avatar_color="#059669",
         password_hash=default_demo_hash,
+        is_demo=True,
     )
-    db.add_all([ravi, priya, sarah])
+    anita = FamilyMember(
+        name="Anita",
+        role="Daughter-in-law",
+        avatar_color="#D97706",
+        password_hash=default_demo_hash,
+        is_demo=True,
+    )
+    db.add_all([ravi, priya, sarah, anita])
     await db.flush()
 
     db.add_all(
@@ -115,6 +158,31 @@ async def seed_initial_data(db: AsyncSession) -> None:
             CareCircleMembership(circle_id=sharma_circle.id, member_id=ravi.id),
             CareCircleMembership(circle_id=sharma_circle.id, member_id=priya.id),
             CareCircleMembership(circle_id=sharma_circle.id, member_id=sarah.id),
+            CareCircleMembership(circle_id=sharma_circle.id, member_id=anita.id),
+            MemberRecipientRelation(
+                member_id=ravi.id, recipient_id=mum.id, relation="Son"
+            ),
+            MemberRecipientRelation(
+                member_id=ravi.id, recipient_id=grandpa.id, relation="Grandson"
+            ),
+            MemberRecipientRelation(
+                member_id=priya.id, recipient_id=mum.id, relation="Daughter"
+            ),
+            MemberRecipientRelation(
+                member_id=priya.id, recipient_id=grandpa.id, relation="Granddaughter"
+            ),
+            MemberRecipientRelation(
+                member_id=sarah.id, recipient_id=mum.id, relation="Visiting Nurse"
+            ),
+            MemberRecipientRelation(
+                member_id=sarah.id, recipient_id=grandpa.id, relation="Visiting Nurse"
+            ),
+            MemberRecipientRelation(
+                member_id=anita.id, recipient_id=mum.id, relation="Daughter-in-law"
+            ),
+            MemberRecipientRelation(
+                member_id=anita.id, recipient_id=grandpa.id, relation="Granddaughter-in-law"
+            ),
         ]
     )
 
@@ -233,4 +301,30 @@ async def seed_initial_data(db: AsyncSession) -> None:
         )
 
     db.add_all(tasks)
+
+    sample_logs = [
+        AIAssistantLog(
+            circle_id=sharma_circle.id,
+            recipient_id=mum.id,
+            scope="profile",
+            question="Did Mum take her morning BP tablet?",
+            context_sent="Seeded care summary for Eleanor Sharma (Mum).",
+            answer="**Done Today for Mum**\n✅ 9:00 AM Blood Pressure Tablet (Amlodipine 5mg) — Ravi",
+            latency_ms=42,
+            model_used="context-synthesizer",
+            created_at=_clamp_earlier_today(now, timedelta(hours=2)),
+        ),
+        AIAssistantLog(
+            circle_id=sharma_circle.id,
+            recipient_id=grandpa.id,
+            scope="profile",
+            question="How did Grandpa's morning physio go?",
+            context_sent="Seeded care summary for Arthur Sharma (Grandpa).",
+            answer="**Done Today for Grandpa**\n✅ 15-Min Knee Mobility Exercises — Sarah (completed full range-of-motion set without pain)",
+            latency_ms=38,
+            model_used="context-synthesizer",
+            created_at=_clamp_earlier_today(now, timedelta(hours=1)),
+        ),
+    ]
+    db.add_all(sample_logs)
     await db.commit()

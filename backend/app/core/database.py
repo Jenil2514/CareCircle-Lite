@@ -169,6 +169,10 @@ async def init_db() -> None:
                 "ALTER TABLE family_members "
                 "ADD COLUMN IF NOT EXISTS password_hash VARCHAR(255)"
             )
+            await conn.exec_driver_sql(
+                "ALTER TABLE family_members "
+                "ADD COLUMN IF NOT EXISTS is_demo BOOLEAN NOT NULL DEFAULT FALSE"
+            )
 
 
 async def ensure_db_initialized() -> None:

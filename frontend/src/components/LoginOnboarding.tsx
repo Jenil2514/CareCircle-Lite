@@ -9,20 +9,25 @@ import {
   Sparkles,
   UserPlus,
 } from "lucide-react";
-import type { InviteValidation } from "../types/care";
+import type { DemoUser, InviteValidation } from "../types/care";
+import { AvatarInitials } from "./AvatarInitials";
 
 type AuthMode = "login" | "register";
 
 interface LoginOnboardingProps {
+  demoUsers: DemoUser[];
   inviteInfo?: InviteValidation | null;
   onLogin: (name: string, password: string) => Promise<void>;
   onRegister: (name: string, password: string) => Promise<void>;
+  onQuickLogin: (demoUser: DemoUser) => Promise<void>;
 }
 
 export function LoginOnboarding({
+  demoUsers,
   inviteInfo,
   onLogin,
   onRegister,
+  onQuickLogin,
 }: LoginOnboardingProps) {
   const [mode, setMode] = useState<AuthMode>("login");
   const [name, setName] = useState("");
@@ -30,7 +35,10 @@ export function LoginOnboarding({
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [quickLoadingId, setQuickLoadingId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const isBusy = submitting || quickLoadingId !== null;
 
   const switchMode = (nextMode: AuthMode) => {
     setMode(nextMode);
@@ -40,7 +48,7 @@ export function LoginOnboarding({
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || !password || submitting) return;
+    if (!name.trim() || !password || isBusy) return;
 
     if (mode === "register") {
       if (password.length < 6) {
@@ -74,8 +82,21 @@ export function LoginOnboarding({
     }
   };
 
+  const handleQuickClick = async (demoUser: DemoUser) => {
+    if (isBusy) return;
+    setQuickLoadingId(demoUser.id);
+    setError(null);
+    try {
+      await onQuickLogin(demoUser);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not sign in.");
+    } finally {
+      setQuickLoadingId(null);
+    }
+  };
+
   const isSubmitDisabled =
-    submitting ||
+    isBusy ||
     !name.trim() ||
     !password ||
     (mode === "register" && !confirmPassword);
@@ -268,6 +289,54 @@ export function LoginOnboarding({
             </button>
           </form>
         </div>
+
+        {demoUsers.length > 0 && (
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-bold uppercase tracking-wide text-slate-500">
+                Quick Login (Demo Caregivers)
+              </p>
+              <span className="rounded-full bg-teal-50 px-2.5 py-0.5 text-[11px] font-semibold text-teal-700">
+                pw: care1234
+              </span>
+            </div>
+            <div className="mt-3 space-y-2">
+              {demoUsers.map((demoUser) => {
+                const isQuickLoading = quickLoadingId === demoUser.id;
+                return (
+                  <button
+                    key={demoUser.id}
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => void handleQuickClick(demoUser)}
+                    className="flex min-h-[56px] w-full items-center justify-between rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2 text-left transition hover:border-teal-300 hover:bg-teal-50/50 disabled:cursor-not-allowed disabled:opacity-65 active:scale-[0.99]"
+                  >
+                    <div className="flex items-center gap-3">
+                      <AvatarInitials
+                        name={demoUser.name}
+                        color={demoUser.avatar_color}
+                        size="md"
+                      />
+                      <div>
+                        <p className="text-base font-bold text-slate-900">
+                          {demoUser.name}
+                        </p>
+                        <p className="text-xs font-medium text-slate-500">
+                          {demoUser.role}
+                        </p>
+                      </div>
+                    </div>
+                    {isQuickLoading ? (
+                      <Loader2 className="h-4 w-4 animate-spin text-teal-700" />
+                    ) : (
+                      <ArrowRight className="h-4 w-4 text-slate-400" />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

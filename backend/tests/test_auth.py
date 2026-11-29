@@ -188,3 +188,113 @@ async def test_member_cannot_access_another_members_relations_or_circles(
 
     res_relations = await client.get(f"/api/members/{priya.id}/relations")
     assert res_relations.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_demo_users_and_quick_login_respects_is_demo_flag(
+    anon_client: AsyncClient, db_session: AsyncSession
+) -> None:
+    """Quick login works only for demo users, issues a real JWT, and excludes private users."""
+    from app.core.seed import seed_initial_data
+
+    # Mark Ravi as a demo user; register a private user Kiran
+    ravi = (
+        await db_session.execute(select(FamilyMember).where(FamilyMember.name == "Ravi"))
+    ).scalar_one()
+    ravi.is_demo = True
+    await db_session.commit()
+
+    kiran_res = await anon_client.post(
+        "/api/auth/register",
+        json={"name": "Kiran", "password": "private-password"},
+    )
+    assert kiran_res.status_code == 201
+    kiran_id = kiran_res.json()["member"]["id"]
+
+    # /api/auth/demo-users returns Ravi but NOT private user Kiran
+    demo_list_res = await anon_client.get("/api/auth/demo-users")
+    assert demo_list_res.status_code == 200
+    demo_names = [u["name"] for u in demo_list_res.json()]
+    assert "Ravi" in demo_names
+    assert "Kiran" not in demo_names
+
+    # Demo quick login succeeds for Ravi and returns a working JWT
+    quick_res = await anon_client.post(
+        "/api/auth/demo-login",
+        json={"member_id": ravi.id},
+    )
+    assert quick_res.status_code == 200
+    ravi_jwt = quick_res.json()["access_token"]
+    me_res = await anon_client.get(
+        "/api/auth/me", headers={"Authorization": f"Bearer {ravi_jwt}"}
+    )
+    assert me_res.status_code == 200
+    assert me_res.json()["name"] == "Ravi"
+
+    # Demo quick login is forbidden for non-demo user Kiran
+    forbidden_quick = await anon_client.post(
+        "/api/auth/demo-login",
+        json={"member_id": kiran_id},
+    )
+    assert forbidden_quick.status_code == 403
+
+    # Changing Ravi's password disables quick demo login for Ravi
+    change_res = await anon_client.post(
+        "/api/auth/change-password",
+        json={"current_password": "care1234", "new_password": "custom-ravi-pw"},
+        headers={"Authorization": f"Bearer {ravi_jwt}"},
+    )
+    assert change_res.status_code == 200
+
+    post_change_quick = await anon_client.post(
+        "/api/auth/demo-login",
+        json={"member_id": ravi.id},
+    )
+    assert post_change_quick.status_code == 403
+
+    # Verify seed_initial_data on a blank session populates demo users, tasks, relations, and logs
+    assert callable(seed_initial_data)
+
+
+@pytest.mark.asyncio
+async def test_seed_initial_data_populates_dummy_circle_users_tasks_and_logs() -> None:
+    """Fresh database seeding creates demo caregivers, recipients, relations, tasks, and AI logs."""
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+    from app.core.database import Base
+    from app.core.seed import seed_initial_data
+    from app.models.schema import AIAssistantLog, CareRecipient, CareTask, MemberRecipientRelation
+
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:", echo=False)
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+
+    session_factory = async_sessionmaker(bind=engine, expire_on_commit=False)
+    async with session_factory() as session:
+        await seed_initial_data(session)
+
+        demo_members = list(
+            (
+                await session.execute(
+                    select(FamilyMember).where(FamilyMember.is_demo.is_(True))
+                )
+            )
+            .scalars()
+            .all()
+        )
+        recipients = list((await session.execute(select(CareRecipient))).scalars().all())
+        tasks = list((await session.execute(select(CareTask))).scalars().all())
+        relations = list(
+            (await session.execute(select(MemberRecipientRelation))).scalars().all()
+        )
+        logs = list((await session.execute(select(AIAssistantLog))).scalars().all())
+
+        assert len(demo_members) >= 4
+        assert all(m.password_hash is not None for m in demo_members)
+        assert len(recipients) == 2
+        assert len(tasks) >= 15
+        assert len(relations) >= 6
+        assert len(logs) >= 2
+
+    await engine.dispose()
+
